@@ -1003,6 +1003,17 @@
         <p class="status-error">{{ bft_bpt_error }}</p>
         {% elif bft_bpt_run %}
         <p class="hint">{{ bft_bpt_rows|length }} Detailed Results row(s) found with BFT/BPT value 0 for {{ bft_bpt_day_label }}.</p>
+        <div class="report-filter-row bft-bpt-status-filter">
+          <div class="filter-field">
+            <label for="bft-bpt-status-select">Show rows</label>
+            <select id="bft-bpt-status-select">
+              <option value="all">All BFT/BPT rows</option>
+              <option value="bft-not-done">Only BFT NOT DONE</option>
+              <option value="bpt-not-done">Only BPT NOT DONE</option>
+              <option value="both-not-done">BFT and BPT both NOT DONE</option>
+            </select>
+          </div>
+        </div>
         <div class="table-wrap">
           <table class="data-table" data-export-selected-only="true" data-export-title="SSTS BFT BPT Test Report">
             <thead><tr><th class="skip-pdf-col">Select</th><th>Date</th><th>Train No.</th><th>Rake No.</th><th>Scheduled Departure</th><th>Scheduled Arrival</th><th>Origin</th><th>Destination</th><th>Crew ID</th><th>Crew Name</th><th>BFT Result</th><th>BPT Result</th><th>Remarks</th></tr></thead>
@@ -1010,7 +1021,7 @@
               {% for row in bft_bpt_rows %}
               {% set bft_score = row.get('_bft_score') %}
               {% set bpt_score = row.get('_bpt_score') %}
-              <tr>
+              <tr data-bft-status="{{ 'not-done' if bft_score is not none and bft_score|float == 0 else 'done' }}" data-bpt-status="{{ 'not-done' if bpt_score is not none and bpt_score|float == 0 else 'done' }}">
                 <td class="skip-pdf-col"><input type="checkbox" data-export-row-select aria-label="Select this BFT/BPT row for export" /></td>
                 <td>{{ bft_bpt_day_label }}</td>
                 <td>{{ row.get('trainNo', row.get('train_no', row.get('train', '—'))) }}</td>
@@ -1498,6 +1509,29 @@
         });
       };
 
+      const wireBftBptStatusFilter = () => {
+        const select = document.getElementById('bft-bpt-status-select');
+        const table = document.querySelector('table[data-export-selected-only="true"]');
+        if (!select || !table || select.dataset.bound) return;
+        select.dataset.bound = '1';
+        const apply = () => {
+          const mode = select.value;
+          table.querySelectorAll('tbody tr[data-bft-status]').forEach((row) => {
+            const bftNotDone = row.dataset.bftStatus === 'not-done';
+            const bptNotDone = row.dataset.bptStatus === 'not-done';
+            const visible = mode === 'all'
+              || (mode === 'bft-not-done' && bftNotDone)
+              || (mode === 'bpt-not-done' && bptNotDone)
+              || (mode === 'both-not-done' && bftNotDone && bptNotDone);
+            row.dataset.filterHidden = visible ? 'false' : 'true';
+            row.hidden = !visible;
+          });
+          table.dispatchEvent(new CustomEvent('table-pager:refresh', { detail: { resetPage: true } }));
+        };
+        select.addEventListener('change', apply);
+        apply();
+      };
+
       if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', () => {
           wirePasswordGate();
@@ -1505,6 +1539,7 @@
           wirePfTableCollapses();
           wireSmartOutputRange();
           wireBftBptRowSelection();
+          wireBftBptStatusFilter();
         });
       } else {
         wirePasswordGate();
@@ -1512,6 +1547,7 @@
         wirePfTableCollapses();
         wireSmartOutputRange();
         wireBftBptRowSelection();
+        wireBftBptStatusFilter();
       }
     })();
   </script>
