@@ -1002,7 +1002,7 @@
         {% if bft_bpt_error %}
         <p class="status-error">{{ bft_bpt_error }}</p>
         {% elif bft_bpt_run %}
-        <p class="hint">{{ bft_bpt_rows|length }} Detailed Results row(s) found with BFT/BPT value 0 for {{ bft_bpt_day_label }}.</p>
+        <p class="hint bft-bpt-result-count">{{ bft_bpt_rows|length }} Detailed Results row(s) found with BFT/BPT value 0 for {{ bft_bpt_day_label }}.</p>
         <div class="report-filter-row bft-bpt-status-filter">
           <div class="filter-field">
             <label for="bft-bpt-status-select">Show rows</label>

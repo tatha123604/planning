@@ -605,6 +605,7 @@ tr.warn td { background: rgba(255, 149, 128, 0.08); }
 .table-paged-active-even td { color: #eaf7ff; }
 ul { padding-left: 18px; margin: 6px 0; }
 .hint { font-size: 12px; color: #8b92a8; margin: 6px 0; }
+.bft-bpt-result-count { font-size: 15px; font-weight: 700; color: #facc15; }
 .summary-chip {
   padding: 8px 12px;
   border-radius: 12px;
