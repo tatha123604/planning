@@ -1002,7 +1002,7 @@
         {% if bft_bpt_error %}
         <p class="status-error">{{ bft_bpt_error }}</p>
         {% elif bft_bpt_run %}
-        <p class="hint bft-bpt-result-count">{{ bft_bpt_rows|length }} Detailed Results row(s) found with BFT/BPT value 0 for {{ bft_bpt_day_label }}.</p>
+        <p id="bft-bpt-result-count" class="hint bft-bpt-result-count" data-date="{{ bft_bpt_day_label }}">{{ bft_bpt_rows|length }} Detailed Results row(s) found with BFT/BPT value 0 for {{ bft_bpt_day_label }}.</p>
         <div class="report-filter-row bft-bpt-status-filter">
           <div class="filter-field">
             <label for="bft-bpt-status-select">Show rows</label>
@@ -1512,11 +1512,14 @@
       const wireBftBptStatusFilter = () => {
         const select = document.getElementById('bft-bpt-status-select');
         const table = document.querySelector('table[data-export-selected-only="true"]');
+        const countLabel = document.getElementById('bft-bpt-result-count');
         if (!select || !table || select.dataset.bound) return;
         select.dataset.bound = '1';
         const apply = () => {
           const mode = select.value;
-          table.querySelectorAll('tbody tr[data-bft-status]').forEach((row) => {
+          const rows = Array.from(table.querySelectorAll('tbody tr[data-bft-status]'));
+          let visibleCount = 0;
+          rows.forEach((row) => {
             const bftNotDone = row.dataset.bftStatus === 'not-done';
             const bptNotDone = row.dataset.bptStatus === 'not-done';
             const visible = mode === 'all'
@@ -1525,7 +1528,11 @@
               || (mode === 'both-not-done' && bftNotDone && bptNotDone);
             row.dataset.filterHidden = visible ? 'false' : 'true';
             row.hidden = !visible;
+            if (visible) visibleCount += 1;
           });
+          if (countLabel) {
+            countLabel.textContent = `${visibleCount} Detailed Results row(s) found with BFT/BPT value 0 for ${countLabel.dataset.date}.`;
+          }
           table.dispatchEvent(new CustomEvent('table-pager:refresh', { detail: { resetPage: true } }));
         };
         select.addEventListener('change', apply);
