@@ -20,11 +20,11 @@
 {% if points %}
 <section class="card">
   <div class="spm-summary">
-    <div><strong>{{ metadata.filename }}</strong><span>{{ metadata.row_count }} points · {{ metadata.stop_count }} stop points</span></div>
-    <div><span>Train: {{ metadata.train_no or '—' }}</span><span>Loco: {{ metadata.loco_no or '—' }}</span></div>
+    <div class="spm-title-block"><h2>Speed-time graph{% if metadata.report_date %} <span class="spm-date-title">— {{ metadata.report_date }}</span>{% endif %}</h2><span class="spm-file-meta">{{ metadata.filename }} · {{ metadata.row_count }} points · {{ metadata.stop_count }} stop points</span></div>
+    <div class="spm-meta-chips"><span class="spm-meta-chip spm-train-chip">Train <b>{{ metadata.train_no or '—' }}</b></span><span class="spm-meta-chip spm-loco-chip">Loco <b>{{ metadata.loco_no or '—' }}</b></span></div>
   </div>
   <div class="spm-chart-head">
-    <h2>Speed-time graph{% if metadata.report_date %} — {{ metadata.report_date }}{% endif %}</h2>
+    <span class="spm-chart-caption">Speed profile with stop/start markers</span>
     <div class="spm-chart-controls"><button type="button" id="spm-zoom-out" class="ghost small">−</button><button type="button" id="spm-zoom-in" class="ghost small">+</button><button type="button" id="spm-fix-point" class="ghost small" disabled>Fix Point 1</button><button type="button" id="spm-reset" class="ghost small">Reset</button></div>
   </div>
   <div id="spm-chart-wrap" class="spm-chart-wrap">
@@ -36,8 +36,7 @@
 {% endif %}
 
 <style>
-.spm-summary{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:14px}.spm-summary div{display:flex;gap:16px;flex-wrap:wrap}.spm-summary span{color:var(--muted-text,#94a3b8);font-size:.9rem}.spm-chart-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:10px}.spm-chart-controls{display:flex;gap:8px}.spm-chart-wrap{position:relative;overflow:auto;border:1px solid var(--card-border);border-radius:10px;background:rgba(15,23,42,.55);cursor:crosshair}.spm-chart-wrap canvas{display:block;min-width:100%;touch-action:none}.spm-chart-wrap.is-panning{cursor:grabbing}.spm-selection{position:absolute;top:0;height:100%;background:rgba(45,212,191,.16);border-left:1px solid #2dd4bf;border-right:1px solid #2dd4bf;pointer-events:none}.spm-point-details{margin-top:12px;min-height:42px;border-left:4px solid #2dd4bf;padding:10px 12px;background:rgba(45,212,191,.08);font-weight:600}.spm-point-details span{margin-right:18px;color:#cbd5e1;font-weight:400}
-<style>
+.spm-summary{display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:14px}.spm-title-block{display:flex!important;flex-direction:column;gap:4px!important}.spm-title-block h2{margin:0;color:#f8fafc}.spm-date-title{color:#facc15}.spm-file-meta{color:#94a3b8;font-size:.88rem}.spm-meta-chips{display:flex;gap:9px!important;align-items:center}.spm-meta-chip{padding:8px 12px;border-radius:999px;font-weight:700;letter-spacing:.02em;border:1px solid}.spm-meta-chip b{margin-left:4px;color:#fff}.spm-train-chip{color:#67e8f9;border-color:#0891b2;background:rgba(8,145,178,.18)}.spm-loco-chip{color:#c4b5fd;border-color:#7c3aed;background:rgba(124,58,237,.18)}.spm-chart-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:10px}.spm-chart-caption{color:#94a3b8;font-size:.9rem}.spm-chart-controls{display:flex;gap:8px}.spm-chart-wrap{position:relative;overflow:auto;border:1px solid var(--card-border);border-radius:10px;background:rgba(15,23,42,.55);cursor:crosshair}.spm-chart-wrap canvas{display:block;min-width:100%;touch-action:none}.spm-chart-wrap.is-panning{cursor:grabbing}.spm-selection{position:absolute;top:0;height:100%;background:rgba(45,212,191,.16);border-left:1px solid #2dd4bf;border-right:1px solid #2dd4bf;pointer-events:none}.spm-point-details{margin-top:12px;min-height:42px;border-left:4px solid #2dd4bf;padding:10px 12px;background:rgba(45,212,191,.08);font-weight:600}.spm-point-details span{margin-right:18px;color:#cbd5e1;font-weight:400}
 .spm-detail-title{font-weight:800;color:#f8fafc;margin-bottom:8px}.spm-detail-grid{display:flex;gap:10px;flex-wrap:wrap}.spm-detail-point{flex:1 1 300px;padding:9px 11px;border-radius:8px;background:rgba(15,23,42,.72);border-left:4px solid}.spm-detail-point.point-one{border-color:#facc15}.spm-detail-point.point-two{border-color:#fb923c}.spm-detail-point strong{display:block;font-size:1rem;margin-bottom:5px}.spm-detail-point.point-one strong{color:#facc15}.spm-detail-point.point-two strong{color:#fb923c}.spm-detail-point span{display:block;margin:2px 0;color:#cbd5e1;font-weight:400}.spm-detail-point b{color:#f8fafc;font-weight:800}.spm-distance-result{margin-top:9px;padding:9px 11px;border-radius:8px;background:rgba(45,212,191,.14);color:#99f6e4}.spm-distance-result strong{color:#f8fafc;font-size:1.05rem}
 </style>
 {% if points %}
