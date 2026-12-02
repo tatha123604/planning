@@ -24,7 +24,7 @@
     <div><span>Train: {{ metadata.train_no or '—' }}</span><span>Loco: {{ metadata.loco_no or '—' }}</span></div>
   </div>
   <div class="spm-chart-head">
-    <h2>Speed-time graph</h2>
+    <h2>Speed-time graph{% if metadata.report_date %} — {{ metadata.report_date }}{% endif %}</h2>
     <div class="spm-chart-controls"><button type="button" id="spm-zoom-out" class="ghost small">−</button><button type="button" id="spm-zoom-in" class="ghost small">+</button><button type="button" id="spm-reset" class="ghost small">Reset</button></div>
   </div>
   <div id="spm-chart-wrap" class="spm-chart-wrap">
@@ -74,7 +74,7 @@
     ctx.strokeStyle='#22c1a7';ctx.lineWidth=2.5;ctx.beginPath();points.forEach((p,i)=>{i?ctx.lineTo(x(i),y(p)):ctx.moveTo(x(i),y(p));});ctx.stroke();
     points.forEach((p,i)=>{if(Number(p.speed)===0){ctx.fillStyle='#2563eb';ctx.beginPath();ctx.arc(x(i),y(p),4,0,Math.PI*2);ctx.fill();}});
     ctx.font='10px sans-serif';ctx.fillStyle='#60a5fa';ctx.textAlign='center';
-    stopMarkers.forEach(marker=>{const xx=x(marker.index), yy=y(points[marker.index]);const stamp=String(points[marker.index].time);ctx.strokeStyle='rgba(96,165,250,.45)';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(xx,yy+6);ctx.lineTo(xx,top+ph+48);ctx.stroke();ctx.setLineDash([]);ctx.fillText(stamp.slice(0,10),xx,top+ph+31);ctx.fillText(stamp.slice(-8),xx,top+ph+43);});
+    stopMarkers.forEach(marker=>{const xx=x(marker.index), yy=y(points[marker.index]);const stamp=String(points[marker.index].time);ctx.strokeStyle='rgba(96,165,250,.45)';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(xx,yy+6);ctx.lineTo(xx,top+ph+42);ctx.stroke();ctx.setLineDash([]);ctx.fillText(stamp.slice(-8),xx,top+ph+38);});
     selectedPoints.forEach((index,position)=>{const xx=x(index);ctx.strokeStyle=position===0?'#facc15':'#fb923c';ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,top+ph);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=position===0?'#facc15':'#fb923c';ctx.beginPath();ctx.arc(xx,y(points[index]),5,0,Math.PI*2);ctx.fill();});
     canvas._geom={x,y,left,top,ph,pw};
   }

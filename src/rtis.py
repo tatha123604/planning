@@ -195,6 +195,7 @@ def _parse_spm_text(content: bytes) -> tuple[dict[str, str], list[dict[str, obje
     if not points:
         raise ValueError("No SPM data rows found. Upload the Medha SPM text report format.")
     metadata.setdefault("filename", "SPM report")
+    metadata["report_date"] = str(points[0]["time"])[:10]
     metadata["row_count"] = str(len(points))
     metadata["stop_count"] = str(sum(1 for point in points if point["stop"]))
     return metadata, points
