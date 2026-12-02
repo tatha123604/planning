@@ -48,12 +48,21 @@
   const details = document.getElementById('spm-point-details');
   const ctx = canvas.getContext('2d');
   let zoom = 1, selected = -1, selecting = false, dragStart = 0, lastX = 0, selectionStart = 0;
+  const stopMarkers = [];
+  points.forEach((point, index) => {
+    if (Number(point.speed) !== 0) return;
+    const started = index === 0 || Number(points[index - 1].speed) !== 0;
+    const ended = index === points.length - 1 || Number(points[index + 1].speed) !== 0;
+    if (started && ended) stopMarkers.push({ index, label: 'Stop' });
+    else if (started) stopMarkers.push({ index, label: 'Start' });
+    else if (ended) stopMarkers.push({ index, label: 'End' });
+  });
   const parseTime = value => { const p = String(value).split(/[- :]/).map(Number); return new Date(p[2], p[1]-1, p[0], p[3], p[4], p[5]).getTime(); };
   const times = points.map(p => parseTime(p.time)), start = times[0], end = times[times.length-1];
   function draw() {
-    const dpr = window.devicePixelRatio || 1, cssW = Math.max(960, wrap.clientWidth - 2) * zoom, cssH = 430;
+    const dpr = window.devicePixelRatio || 1, cssW = Math.max(960, wrap.clientWidth - 2) * zoom, cssH = 470;
     canvas.style.width = cssW + 'px'; canvas.style.height = cssH + 'px'; canvas.width = cssW*dpr; canvas.height = cssH*dpr; ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,cssW,cssH);
-    const left=70,right=24,top=28,bottom=56,pw=cssW-left-right,ph=cssH-top-bottom;
+    const left=70,right=24,top=28,bottom=84,pw=cssW-left-right,ph=cssH-top-bottom;
     const maxSpeed=Math.max(100, Math.ceil(Math.max(...points.map(p=>Number(p.speed)||0))/10)*10);
     const x=i=>left+(i/Math.max(1,points.length-1))*pw, y=p=>top+ph-(Math.max(0,Number(p.speed)||0)/maxSpeed)*ph;
     ctx.font='12px sans-serif'; ctx.textAlign='right'; ctx.textBaseline='middle';
@@ -61,9 +70,11 @@
     ctx.strokeStyle='#94a3b8';ctx.beginPath();ctx.moveTo(left,top);ctx.lineTo(left,top+ph);ctx.lineTo(left+pw,top+ph);ctx.stroke();
     ctx.save();ctx.translate(17,top+ph/2);ctx.rotate(-Math.PI/2);ctx.textAlign='center';ctx.fillStyle='#f8fafc';ctx.font='bold 13px sans-serif';ctx.fillText('Speed (km/h)',0,0);ctx.restore();
     ctx.textAlign='center';ctx.fillStyle='#f8fafc';ctx.font='bold 13px sans-serif';ctx.fillText('Time',left+pw/2,cssH-12);
-    for(let i=0;i<6;i++){const idx=Math.round(i*(points.length-1)/5);ctx.fillStyle='#cbd5e1';ctx.fillText(String(points[idx].time).slice(-8),x(idx),top+ph+20);}
+    for(let i=0;i<6;i++){const idx=Math.round(i*(points.length-1)/5);ctx.fillStyle='#cbd5e1';ctx.fillText(String(points[idx].time).slice(-8),x(idx),top+ph+18);}
     ctx.strokeStyle='#22c1a7';ctx.lineWidth=2.5;ctx.beginPath();points.forEach((p,i)=>{i?ctx.lineTo(x(i),y(p)):ctx.moveTo(x(i),y(p));});ctx.stroke();
     points.forEach((p,i)=>{if(Number(p.speed)===0){ctx.fillStyle='#2563eb';ctx.beginPath();ctx.arc(x(i),y(p),4,0,Math.PI*2);ctx.fill();}});
+    ctx.font='10px sans-serif';ctx.fillStyle='#60a5fa';ctx.textAlign='center';
+    stopMarkers.forEach(marker=>{const xx=x(marker.index), yy=y(points[marker.index]);const stamp=String(points[marker.index].time);ctx.strokeStyle='rgba(96,165,250,.45)';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(xx,yy+6);ctx.lineTo(xx,top+ph+48);ctx.stroke();ctx.setLineDash([]);ctx.fillText(stamp.slice(0,10),xx,top+ph+31);ctx.fillText(stamp.slice(-8),xx,top+ph+43);});
     if(selected>=0){const xx=x(selected);ctx.strokeStyle='#facc15';ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,top+ph);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#facc15';ctx.beginPath();ctx.arc(xx,y(points[selected]),5,0,Math.PI*2);ctx.fill();}
     canvas._geom={x,y,left,top,ph,pw};
   }
@@ -71,9 +82,10 @@
   function nearest(event){const rect=canvas.getBoundingClientRect(), scale=canvas.width/(rect.width*(window.devicePixelRatio||1)), px=(event.clientX-rect.left)*scale, g=canvas._geom;return Math.max(0,Math.min(points.length-1,Math.round(((px-g.left)/g.pw)*(points.length-1))));}
   canvas.addEventListener('pointerdown',e=>{selecting=true;dragStart=e.clientX;lastX=e.clientX;selectionStart=e.clientX-wrap.getBoundingClientRect().left+wrap.scrollLeft;canvas.setPointerCapture(e.pointerId);selection.hidden=false;selection.style.left=selectionStart+'px';selection.style.width='0px';});
   canvas.addEventListener('pointermove',e=>{if(!selecting)return;const now=e.clientX-wrap.getBoundingClientRect().left+wrap.scrollLeft;selection.style.left=Math.min(selectionStart,now)+'px';selection.style.width=Math.abs(now-selectionStart)+'px';lastX=e.clientX;});
-  canvas.addEventListener('pointerup',e=>{if(!selecting)return;const width=Math.abs(lastX-dragStart);if(width>18){zoom=Math.min(16,zoom*(canvas.clientWidth/width));draw();}else showPoint(nearest(e));selecting=false;selection.hidden=true;canvas.releasePointerCapture(e.pointerId);});
-  document.getElementById('spm-zoom-in').addEventListener('click',()=>{zoom=Math.min(16,zoom*1.5);draw();});
-  document.getElementById('spm-zoom-out').addEventListener('click',()=>{zoom=Math.max(1,zoom/1.5);draw();});
+  function zoomAround(anchorContent, factor){const oldWidth=canvas.clientWidth||1;zoom=Math.max(1,Math.min(16,zoom*factor));draw();const newWidth=canvas.clientWidth||oldWidth;wrap.scrollLeft=Math.max(0,anchorContent/oldWidth*newWidth-wrap.clientWidth/2);}
+  canvas.addEventListener('pointerup',e=>{if(!selecting)return;const width=Math.abs(lastX-dragStart),oldWidth=canvas.clientWidth||1;if(width>18){const left=Math.min(selectionStart, lastX-wrap.getBoundingClientRect().left+wrap.scrollLeft),center=left+width/2;zoomAround(center,oldWidth/width);}else showPoint(nearest(e));selecting=false;selection.hidden=true;canvas.releasePointerCapture(e.pointerId);});
+  document.getElementById('spm-zoom-in').addEventListener('click',()=>zoomAround(wrap.scrollLeft+wrap.clientWidth/2,1.5));
+  document.getElementById('spm-zoom-out').addEventListener('click',()=>zoomAround(wrap.scrollLeft+wrap.clientWidth/2,1/1.5));
   document.getElementById('spm-reset').addEventListener('click',()=>{zoom=1;selected=-1;details.textContent='Click a graph point to view its details.';draw();});
   window.addEventListener('resize',draw); draw();
 })();
