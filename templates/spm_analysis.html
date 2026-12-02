@@ -1,0 +1,82 @@
+{% extends "rtis.html" %}
+{% block title %}SPM Analysis{% endblock %}
+{% block content %}
+<header>
+  <div><h1>SPM Analysis</h1><p>Upload a Medha SPM text report to inspect speed against time and distance.</p></div>
+  <div class="header-actions"><a class="ghost small" href="/rtis/analysis">RTIS Analysis</a><a class="ghost small" href="/logout">Logout</a></div>
+</header>
+
+<section class="card spm-upload-card">
+  <form method="post" action="/rtis/spm-analysis/upload" enctype="multipart/form-data" class="rtis-form">
+    <label class="file-field">SPM text file (.txt/.log)
+      <input type="file" name="spm_file" accept=".txt,.log" required />
+    </label>
+    <button type="submit">Upload and plot</button>
+  </form>
+  {% if error %}<p class="error-text" role="alert">{{ error }}</p>{% endif %}
+  <p class="hint">Click any point to see time, speed, instant distance and cumulative distance. Drag across the chart to zoom; use Reset to return to the full recording.</p>
+</section>
+
+{% if points %}
+<section class="card">
+  <div class="spm-summary">
+    <div><strong>{{ metadata.filename }}</strong><span>{{ metadata.row_count }} points · {{ metadata.stop_count }} stop points</span></div>
+    <div><span>Train: {{ metadata.train_no or '—' }}</span><span>Loco: {{ metadata.loco_no or '—' }}</span></div>
+  </div>
+  <div class="spm-chart-head">
+    <h2>Speed-time graph</h2>
+    <div class="spm-chart-controls"><button type="button" id="spm-zoom-out" class="ghost small">−</button><button type="button" id="spm-zoom-in" class="ghost small">+</button><button type="button" id="spm-reset" class="ghost small">Reset</button></div>
+  </div>
+  <div id="spm-chart-wrap" class="spm-chart-wrap">
+    <canvas id="spm-chart" height="430" aria-label="SPM speed time graph"></canvas>
+    <div id="spm-selection" class="spm-selection" hidden></div>
+  </div>
+  <div id="spm-point-details" class="spm-point-details" role="status" aria-live="polite">Click a graph point to view its details.</div>
+</section>
+{% endif %}
+
+<style>
+.spm-summary{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:14px}.spm-summary div{display:flex;gap:16px;flex-wrap:wrap}.spm-summary span{color:var(--muted-text,#94a3b8);font-size:.9rem}.spm-chart-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:10px}.spm-chart-controls{display:flex;gap:8px}.spm-chart-wrap{position:relative;overflow:auto;border:1px solid var(--card-border);border-radius:10px;background:rgba(15,23,42,.55);cursor:crosshair}.spm-chart-wrap canvas{display:block;min-width:100%;touch-action:none}.spm-chart-wrap.is-panning{cursor:grabbing}.spm-selection{position:absolute;top:0;height:100%;background:rgba(45,212,191,.16);border-left:1px solid #2dd4bf;border-right:1px solid #2dd4bf;pointer-events:none}.spm-point-details{margin-top:12px;min-height:42px;border-left:4px solid #2dd4bf;padding:10px 12px;background:rgba(45,212,191,.08);font-weight:600}.spm-point-details span{margin-right:18px;color:#cbd5e1;font-weight:400}
+</style>
+{% if points %}
+<script>
+(() => {
+  const points = {{ points|tojson }};
+  const canvas = document.getElementById('spm-chart');
+  const wrap = document.getElementById('spm-chart-wrap');
+  const selection = document.getElementById('spm-selection');
+  const details = document.getElementById('spm-point-details');
+  const ctx = canvas.getContext('2d');
+  let zoom = 1, selected = -1, selecting = false, dragStart = 0, lastX = 0, selectionStart = 0;
+  const parseTime = value => { const p = String(value).split(/[- :]/).map(Number); return new Date(p[2], p[1]-1, p[0], p[3], p[4], p[5]).getTime(); };
+  const times = points.map(p => parseTime(p.time)), start = times[0], end = times[times.length-1];
+  function draw() {
+    const dpr = window.devicePixelRatio || 1, cssW = Math.max(960, wrap.clientWidth - 2) * zoom, cssH = 430;
+    canvas.style.width = cssW + 'px'; canvas.style.height = cssH + 'px'; canvas.width = cssW*dpr; canvas.height = cssH*dpr; ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,cssW,cssH);
+    const left=70,right=24,top=28,bottom=56,pw=cssW-left-right,ph=cssH-top-bottom;
+    const maxSpeed=Math.max(100, Math.ceil(Math.max(...points.map(p=>Number(p.speed)||0))/10)*10);
+    const x=i=>left+(i/Math.max(1,points.length-1))*pw, y=p=>top+ph-(Math.max(0,Number(p.speed)||0)/maxSpeed)*ph;
+    ctx.font='12px sans-serif'; ctx.textAlign='right'; ctx.textBaseline='middle';
+    for(let s=0;s<=maxSpeed;s+=10){const yy=top+ph-(s/maxSpeed)*ph;ctx.strokeStyle='#334155';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(left+pw,yy);ctx.stroke();ctx.fillStyle='#cbd5e1';ctx.fillText(s,left-10,yy);}
+    ctx.strokeStyle='#94a3b8';ctx.beginPath();ctx.moveTo(left,top);ctx.lineTo(left,top+ph);ctx.lineTo(left+pw,top+ph);ctx.stroke();
+    ctx.save();ctx.translate(17,top+ph/2);ctx.rotate(-Math.PI/2);ctx.textAlign='center';ctx.fillStyle='#f8fafc';ctx.font='bold 13px sans-serif';ctx.fillText('Speed (km/h)',0,0);ctx.restore();
+    ctx.textAlign='center';ctx.fillStyle='#f8fafc';ctx.font='bold 13px sans-serif';ctx.fillText('Time',left+pw/2,cssH-12);
+    for(let i=0;i<6;i++){const idx=Math.round(i*(points.length-1)/5);ctx.fillStyle='#cbd5e1';ctx.fillText(String(points[idx].time).slice(-8),x(idx),top+ph+20);}
+    ctx.strokeStyle='#22c1a7';ctx.lineWidth=2.5;ctx.beginPath();points.forEach((p,i)=>{i?ctx.lineTo(x(i),y(p)):ctx.moveTo(x(i),y(p));});ctx.stroke();
+    points.forEach((p,i)=>{if(Number(p.speed)===0){ctx.fillStyle='#2563eb';ctx.beginPath();ctx.arc(x(i),y(p),4,0,Math.PI*2);ctx.fill();}});
+    if(selected>=0){const xx=x(selected);ctx.strokeStyle='#facc15';ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,top+ph);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#facc15';ctx.beginPath();ctx.arc(xx,y(points[selected]),5,0,Math.PI*2);ctx.fill();}
+    canvas._geom={x,y,left,top,ph,pw};
+  }
+  function showPoint(index){if(index<0||index>=points.length)return;selected=index;const p=points[index];details.innerHTML='<strong>Selected point</strong><span>Time: '+p.time+'</span><span>Speed: '+p.speed+' km/h</span><span>Instant distance: '+p.distance+' m</span><span>Cumulative distance: '+Number(p.cumulative_distance).toFixed(3)+' km</span>';draw();}
+  function nearest(event){const rect=canvas.getBoundingClientRect(), scale=canvas.width/(rect.width*(window.devicePixelRatio||1)), px=(event.clientX-rect.left)*scale, g=canvas._geom;return Math.max(0,Math.min(points.length-1,Math.round(((px-g.left)/g.pw)*(points.length-1))));}
+  canvas.addEventListener('pointerdown',e=>{selecting=true;dragStart=e.clientX;lastX=e.clientX;selectionStart=e.clientX-wrap.getBoundingClientRect().left+wrap.scrollLeft;canvas.setPointerCapture(e.pointerId);selection.hidden=false;selection.style.left=selectionStart+'px';selection.style.width='0px';});
+  canvas.addEventListener('pointermove',e=>{if(!selecting)return;const now=e.clientX-wrap.getBoundingClientRect().left+wrap.scrollLeft;selection.style.left=Math.min(selectionStart,now)+'px';selection.style.width=Math.abs(now-selectionStart)+'px';lastX=e.clientX;});
+  canvas.addEventListener('pointerup',e=>{if(!selecting)return;const width=Math.abs(lastX-dragStart);if(width>18){zoom=Math.min(16,zoom*(canvas.clientWidth/width));draw();}else showPoint(nearest(e));selecting=false;selection.hidden=true;canvas.releasePointerCapture(e.pointerId);});
+  document.getElementById('spm-zoom-in').addEventListener('click',()=>{zoom=Math.min(16,zoom*1.5);draw();});
+  document.getElementById('spm-zoom-out').addEventListener('click',()=>{zoom=Math.max(1,zoom/1.5);draw();});
+  document.getElementById('spm-reset').addEventListener('click',()=>{zoom=1;selected=-1;details.textContent='Click a graph point to view its details.';draw();});
+  window.addEventListener('resize',draw); draw();
+})();
+</script>
+{% endif %}
+{% endblock %}

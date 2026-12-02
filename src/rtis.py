@@ -154,6 +154,52 @@ class RtisReport(SQLModel, table=True):
     filenames: str = "{}"
 
 
+def _parse_spm_text(content: bytes) -> tuple[dict[str, str], list[dict[str, object]]]:
+    """Parse Medha SPM short-term digital report rows into chart-ready points."""
+    text = content.decode("utf-8-sig", errors="replace")
+    metadata: dict[str, str] = {}
+    for key, pattern in {
+        "filename": r"Filename\s*:\s*([^\s]+)",
+        "loco_no": r"Locono\s*:\s*([^\s]+)",
+        "train_no": r"Train No:\s*([^\s]+)",
+        "start": r"Start Date\s*,\s*Time\s*:\s*([^\n]+?)\s+End Date",
+        "end": r"End Date\s*,\s*Time\s*:\s*([^\r\n]+)",
+    }.items():
+        match = re.search(pattern, text, re.IGNORECASE)
+        if match:
+            metadata[key] = match.group(1).strip()
+    row_pattern = re.compile(
+        r"^(\d{2}/\d{2}/\d{2})\s*\|\s*(\d{2}:\d{2}:\d{2})\s*\|\s*"
+        r"(\d+)\s*\|\s*(\d+)\s*\|\s*([\d.]+)\s*\|"
+    )
+    points: list[dict[str, object]] = []
+    for line in text.splitlines():
+        match = row_pattern.match(line.strip())
+        if not match:
+            continue
+        date_value, time_value, speed_value, inst_distance, cumulative = match.groups()
+        try:
+            speed = int(speed_value)
+            distance = int(inst_distance)
+            cumulative_distance = float(cumulative)
+            timestamp = datetime.strptime(f"{date_value} {time_value}", "%d/%m/%y %H:%M:%S")
+        except (TypeError, ValueError):
+            continue
+        points.append({
+            "time": timestamp.strftime("%d-%m-%Y %H:%M:%S"),
+            "speed": speed,
+            "distance": distance,
+            "cumulative_distance": cumulative_distance,
+            "stop": speed == 0,
+        })
+    if not points:
+        raise ValueError("No SPM data rows found. Upload the Medha SPM text report format.")
+    metadata.setdefault("filename", "SPM report")
+    metadata["row_count"] = str(len(points))
+    metadata["stop_count"] = str(sum(1 for point in points if point["stop"]))
+    return metadata, points
+
+
 def train_type_filters():
     """Digits-only train numbers are Passenger; other non-empty values are Goods."""
     train = func.trim(RtisEvent.train)
@@ -980,6 +1026,42 @@ def rtis_analysis_page(request: Request, notice: str = "", session: Session = De
             "home_model_id": home_model.id if home_model else 0,
         },
     )
+
+
+@router.get("/rtis/spm-analysis")
+def spm_analysis_page(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="spm_analysis.html",
+        context={"active_page": "spm_analysis", "metadata": {}, "points": [], "error": ""},
+    )
+
+
+@router.post("/rtis/spm-analysis/upload")
+def spm_analysis_upload(request: Request, spm_file: UploadFile = File(...)):
+    filename = (spm_file.filename or "spm-report.txt").replace("\\", "/").split("/")[-1]
+    try:
+        if Path(filename).suffix.lower() not in {".txt", ".log"}:
+            raise ValueError("Upload an SPM text file (.txt or .log).")
+        content = spm_file.file.read(MAX_BYTES + 1)
+        if len(content) > MAX_BYTES:
+            raise ValueError(f"File exceeds the {MAX_UPLOAD_MB} MB limit.")
+        metadata, points = _parse_spm_text(content)
+        metadata["filename"] = filename
+        return templates.TemplateResponse(
+            request=request,
+            name="spm_analysis.html",
+            context={"active_page": "spm_analysis", "metadata": metadata, "points": points, "error": ""},
+        )
+    except ValueError as exc:
+        return templates.TemplateResponse(
+            request=request,
+            name="spm_analysis.html",
+            context={"active_page": "spm_analysis", "metadata": {}, "points": [], "error": str(exc)},
+            status_code=400,
+        )
+    finally:
+        spm_file.file.close()
 
 
 def prune_rtis_analysis_history(session: Session, keep: int = RTIS_ANALYSIS_RETENTION_COUNT) -> None:
