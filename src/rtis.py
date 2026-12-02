@@ -154,7 +154,7 @@ class RtisReport(SQLModel, table=True):
     filenames: str = "{}"
 
 
-def _parse_spm_text(content: bytes) -> tuple[dict[str, str], list[dict[str, object]]]:
+def _parse_spm_text(content: bytes, time_from: str = "", time_to: str = "") -> tuple[dict[str, str], list[dict[str, object]]]:
     """Parse Medha SPM short-term digital report rows into chart-ready points."""
     text = content.decode("utf-8-sig", errors="replace")
     metadata: dict[str, str] = {}
@@ -192,6 +192,18 @@ def _parse_spm_text(content: bytes) -> tuple[dict[str, str], list[dict[str, obje
             "cumulative_distance": cumulative_distance,
             "stop": speed == 0,
         })
+    if time_from or time_to:
+        if not time_from or not time_to:
+            raise ValueError("Provide both From time and To time, or leave both blank.")
+        try:
+            from_value = datetime.strptime(time_from[:5], "%H:%M").time()
+            to_value = datetime.strptime(time_to[:5], "%H:%M").time()
+        except ValueError as exc:
+            raise ValueError("Use valid From time and To time values.") from exc
+        if from_value <= to_value:
+            points = [point for point in points if from_value <= datetime.strptime(str(point["time"]), "%d-%m-%Y %H:%M:%S").time() <= to_value]
+        else:
+            points = [point for point in points if datetime.strptime(str(point["time"]), "%d-%m-%Y %H:%M:%S").time() >= from_value or datetime.strptime(str(point["time"]), "%d-%m-%Y %H:%M:%S").time() <= to_value]
     if not points:
         raise ValueError("No SPM data rows found. Upload the Medha SPM text report format.")
     metadata.setdefault("filename", "SPM report")
@@ -1039,7 +1051,7 @@ def spm_analysis_page(request: Request):
 
 
 @router.post("/rtis/spm-analysis/upload")
-def spm_analysis_upload(request: Request, spm_file: UploadFile = File(...)):
+def spm_analysis_upload(request: Request, spm_file: UploadFile = File(...), time_from: str = Form(""), time_to: str = Form("")):
     filename = (spm_file.filename or "spm-report.txt").replace("\\", "/").split("/")[-1]
     try:
         if Path(filename).suffix.lower() not in {".txt", ".log"}:
@@ -1047,7 +1059,9 @@ def spm_analysis_upload(request: Request, spm_file: UploadFile = File(...)):
         content = spm_file.file.read(MAX_BYTES + 1)
         if len(content) > MAX_BYTES:
             raise ValueError(f"File exceeds the {MAX_UPLOAD_MB} MB limit.")
-        metadata, points = _parse_spm_text(content)
+        metadata, points = _parse_spm_text(content, time_from, time_to)
+        metadata["time_from"] = time_from
+        metadata["time_to"] = time_to
         metadata["filename"] = filename
         return templates.TemplateResponse(
             request=request,

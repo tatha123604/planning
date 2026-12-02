@@ -11,16 +11,18 @@
     <label class="file-field">SPM text file (.txt/.log)
       <input type="file" name="spm_file" accept=".txt,.log" required />
     </label>
+    <label>From time<input type="time" name="time_from" step="1" /></label>
+    <label>To time<input type="time" name="time_to" step="1" /></label>
     <button type="submit">Upload and plot</button>
   </form>
   {% if error %}<p class="error-text" role="alert">{{ error }}</p>{% endif %}
-  <p class="hint">Click any point to see time, speed, instant distance and cumulative distance. Drag across the chart to zoom; use Reset to return to the full recording.</p>
+  <p class="hint">Set both times for a focused analysis period, or leave them blank for the full recording. Click any point to see time, speed and distance. Drag across the chart to zoom; use Reset to return to the plotted range.</p>
 </section>
 
 {% if points %}
 <section class="card">
   <div class="spm-summary">
-    <div class="spm-title-block"><h2><span class="spm-title-main">Speed–Time Graph</span>{% if metadata.report_date %}<span class="spm-date-title">{{ metadata.report_date }}</span>{% endif %}</h2><span class="spm-file-meta">{{ metadata.filename }} · {{ metadata.row_count }} points · {{ metadata.stop_count }} stop points</span></div>
+    <div class="spm-title-block"><h2><span class="spm-title-main">Speed–Time Graph</span>{% if metadata.report_date %}<span class="spm-date-title">{{ metadata.report_date }}</span>{% endif %}</h2><span class="spm-file-meta">{{ metadata.filename }} · {{ metadata.row_count }} points · {{ metadata.stop_count }} stop points{% if metadata.time_from and metadata.time_to %} · {{ metadata.time_from }}–{{ metadata.time_to }}{% endif %}</span></div>
     <div class="spm-meta-chips"><span class="spm-meta-chip spm-train-chip">Train <b>{{ metadata.train_no or '—' }}</b></span><span class="spm-meta-chip spm-loco-chip">Loco <b>{{ metadata.loco_no or '—' }}</b></span></div>
   </div>
   <div class="spm-chart-head">
