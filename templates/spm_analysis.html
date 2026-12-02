@@ -47,7 +47,7 @@
   const selection = document.getElementById('spm-selection');
   const details = document.getElementById('spm-point-details');
   const ctx = canvas.getContext('2d');
-  let zoom = 1, selected = -1, selecting = false, dragStart = 0, lastX = 0, selectionStart = 0;
+  let zoom = 1, selectedPoints = [], selecting = false, dragStart = 0, lastX = 0, selectionStart = 0;
   const stopMarkers = [];
   points.forEach((point, index) => {
     if (Number(point.speed) !== 0) return;
@@ -75,10 +75,19 @@
     points.forEach((p,i)=>{if(Number(p.speed)===0){ctx.fillStyle='#2563eb';ctx.beginPath();ctx.arc(x(i),y(p),4,0,Math.PI*2);ctx.fill();}});
     ctx.font='10px sans-serif';ctx.fillStyle='#60a5fa';ctx.textAlign='center';
     stopMarkers.forEach(marker=>{const xx=x(marker.index), yy=y(points[marker.index]);const stamp=String(points[marker.index].time);ctx.strokeStyle='rgba(96,165,250,.45)';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(xx,yy+6);ctx.lineTo(xx,top+ph+48);ctx.stroke();ctx.setLineDash([]);ctx.fillText(stamp.slice(0,10),xx,top+ph+31);ctx.fillText(stamp.slice(-8),xx,top+ph+43);});
-    if(selected>=0){const xx=x(selected);ctx.strokeStyle='#facc15';ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,top+ph);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#facc15';ctx.beginPath();ctx.arc(xx,y(points[selected]),5,0,Math.PI*2);ctx.fill();}
+    selectedPoints.forEach((index,position)=>{const xx=x(index);ctx.strokeStyle=position===0?'#facc15':'#fb923c';ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,top+ph);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=position===0?'#facc15':'#fb923c';ctx.beginPath();ctx.arc(xx,y(points[index]),5,0,Math.PI*2);ctx.fill();});
     canvas._geom={x,y,left,top,ph,pw};
   }
-  function showPoint(index){if(index<0||index>=points.length)return;selected=index;const p=points[index];details.innerHTML='<strong>Selected point</strong><span>Time: '+p.time+'</span><span>Speed: '+p.speed+' km/h</span><span>Instant distance: '+p.distance+' m</span><span>Cumulative distance: '+Number(p.cumulative_distance).toFixed(3)+' km</span>';draw();}
+  function showPoint(index){
+    if(index<0||index>=points.length)return;
+    if(selectedPoints.length>=2) selectedPoints=[];
+    selectedPoints.push(index);
+    const first=points[selectedPoints[0]], second=selectedPoints.length===2?points[selectedPoints[1]]:null;
+    let html='<strong>Point '+selectedPoints.length+' selected</strong><span>Time: '+(second?second.time:first.time)+'</span><span>Speed: '+(second?second.speed:first.speed)+' km/h</span><span>Instant distance: '+(second?second.distance:first.distance)+' m</span><span>Cumulative distance: '+Number(second?second.cumulative_distance:first.cumulative_distance).toFixed(3)+' km</span>';
+    if(second){const delta=Number(second.cumulative_distance)-Number(first.cumulative_distance);html='<strong>Point 1 → Point 2</strong><span>Point 1: '+first.time+' · '+first.speed+' km/h · cumulative '+Number(first.cumulative_distance).toFixed(3)+' km</span><span>Point 2: '+second.time+' · '+second.speed+' km/h · cumulative '+Number(second.cumulative_distance).toFixed(3)+' km</span><span>Cumulative distance between points: '+Math.abs(delta).toFixed(3)+' km ('+Math.round(Math.abs(delta)*1000)+' m)</span>';}
+    else html+='<span>Click one more point to calculate cumulative distance between points.</span>';
+    details.innerHTML=html;draw();
+  }
   function nearest(event){const rect=canvas.getBoundingClientRect(), scale=canvas.width/(rect.width*(window.devicePixelRatio||1)), px=(event.clientX-rect.left)*scale, g=canvas._geom;return Math.max(0,Math.min(points.length-1,Math.round(((px-g.left)/g.pw)*(points.length-1))));}
   canvas.addEventListener('pointerdown',e=>{selecting=true;dragStart=e.clientX;lastX=e.clientX;selectionStart=e.clientX-wrap.getBoundingClientRect().left+wrap.scrollLeft;canvas.setPointerCapture(e.pointerId);selection.hidden=false;selection.style.left=selectionStart+'px';selection.style.width='0px';});
   canvas.addEventListener('pointermove',e=>{if(!selecting)return;const now=e.clientX-wrap.getBoundingClientRect().left+wrap.scrollLeft;selection.style.left=Math.min(selectionStart,now)+'px';selection.style.width=Math.abs(now-selectionStart)+'px';lastX=e.clientX;});
@@ -86,7 +95,7 @@
   canvas.addEventListener('pointerup',e=>{if(!selecting)return;const width=Math.abs(lastX-dragStart),oldWidth=canvas.clientWidth||1;if(width>18){const left=Math.min(selectionStart, lastX-wrap.getBoundingClientRect().left+wrap.scrollLeft),center=left+width/2;zoomAround(center,oldWidth/width);}else showPoint(nearest(e));selecting=false;selection.hidden=true;canvas.releasePointerCapture(e.pointerId);});
   document.getElementById('spm-zoom-in').addEventListener('click',()=>zoomAround(wrap.scrollLeft+wrap.clientWidth/2,1.5));
   document.getElementById('spm-zoom-out').addEventListener('click',()=>zoomAround(wrap.scrollLeft+wrap.clientWidth/2,1/1.5));
-  document.getElementById('spm-reset').addEventListener('click',()=>{zoom=1;selected=-1;details.textContent='Click a graph point to view its details.';draw();});
+  document.getElementById('spm-reset').addEventListener('click',()=>{zoom=1;selectedPoints=[];details.textContent='Click a graph point to view its details.';draw();});
   window.addEventListener('resize',draw); draw();
 })();
 </script>
