@@ -84,9 +84,8 @@
   }
   function showPoint(index){
     if(index<0||index>=points.length)return;
-    if(selectedPoints.length===1 && !fixedFirst){details.innerHTML='<div class="spm-detail-title">Point 1 selected</div><span>Press <b>Fix Point 1</b> before selecting Point 2.</span>';return;}
     if(fixedFirst && selectedPoints.length) selectedPoints=[selectedPoints[0], index];
-    else { if(selectedPoints.length>=2) selectedPoints=[]; selectedPoints.push(index); }
+    else selectedPoints=[index];
     fixPointButton.disabled=selectedPoints.length===0;
     fixPointButton.textContent=fixedFirst?'Unfix Point 1':'Fix Point 1';
     const first=points[selectedPoints[0]], second=selectedPoints.length===2?points[selectedPoints[1]]:null;
