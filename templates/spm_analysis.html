@@ -25,7 +25,7 @@
   </div>
   <div class="spm-chart-head">
     <h2>Speed-time graph{% if metadata.report_date %} — {{ metadata.report_date }}{% endif %}</h2>
-    <div class="spm-chart-controls"><button type="button" id="spm-zoom-out" class="ghost small">−</button><button type="button" id="spm-zoom-in" class="ghost small">+</button><button type="button" id="spm-reset" class="ghost small">Reset</button></div>
+    <div class="spm-chart-controls"><button type="button" id="spm-zoom-out" class="ghost small">−</button><button type="button" id="spm-zoom-in" class="ghost small">+</button><button type="button" id="spm-fix-point" class="ghost small" disabled>Fix Point 1</button><button type="button" id="spm-reset" class="ghost small">Reset</button></div>
   </div>
   <div id="spm-chart-wrap" class="spm-chart-wrap">
     <canvas id="spm-chart" height="430" aria-label="SPM speed time graph"></canvas>
@@ -47,7 +47,8 @@
   const selection = document.getElementById('spm-selection');
   const details = document.getElementById('spm-point-details');
   const ctx = canvas.getContext('2d');
-  let zoom = 1, selectedPoints = [], selecting = false, dragStart = 0, lastX = 0, selectionStart = 0;
+  let zoom = 1, selectedPoints = [], fixedFirst = false, selecting = false, dragStart = 0, lastX = 0, selectionStart = 0;
+  const fixPointButton = document.getElementById('spm-fix-point');
   const stopMarkers = [];
   points.forEach((point, index) => {
     if (Number(point.speed) !== 0) return;
@@ -80,8 +81,10 @@
   }
   function showPoint(index){
     if(index<0||index>=points.length)return;
-    if(selectedPoints.length>=2) selectedPoints=[];
-    selectedPoints.push(index);
+    if(fixedFirst && selectedPoints.length) selectedPoints=[selectedPoints[0], index];
+    else { if(selectedPoints.length>=2) selectedPoints=[]; selectedPoints.push(index); }
+    fixPointButton.disabled=selectedPoints.length===0;
+    fixPointButton.textContent=fixedFirst?'Unfix Point 1':'Fix Point 1';
     const first=points[selectedPoints[0]], second=selectedPoints.length===2?points[selectedPoints[1]]:null;
     let html='<strong>Point '+selectedPoints.length+' selected</strong><span>Time: '+(second?second.time:first.time)+'</span><span>Speed: '+(second?second.speed:first.speed)+' km/h</span><span>Instant distance: '+(second?second.distance:first.distance)+' m</span><span>Cumulative distance: '+Number(second?second.cumulative_distance:first.cumulative_distance).toFixed(3)+' km</span>';
     if(second){const from=Math.min(selectedPoints[0],selectedPoints[1]),to=Math.max(selectedPoints[0],selectedPoints[1]);let rangeMeters=0;for(let i=from+1;i<=to;i++)rangeMeters+=Number(points[i].distance)||0;html='<strong>Point 1 → Point 2</strong><span>Point 1: '+first.time+' · '+first.speed+' km/h · cumulative '+Number(first.cumulative_distance).toFixed(3)+' km</span><span>Point 2: '+second.time+' · '+second.speed+' km/h · cumulative '+Number(second.cumulative_distance).toFixed(3)+' km</span><span>Cumulative distance between points: '+(rangeMeters/1000).toFixed(3)+' km ('+Math.round(rangeMeters)+' m)</span>';}
@@ -95,7 +98,8 @@
   canvas.addEventListener('pointerup',e=>{if(!selecting)return;const width=Math.abs(lastX-dragStart),oldWidth=canvas.clientWidth||1;if(width>18){const left=Math.min(selectionStart, lastX-wrap.getBoundingClientRect().left+wrap.scrollLeft),center=left+width/2;zoomAround(center,oldWidth/width);}else showPoint(nearest(e));selecting=false;selection.hidden=true;canvas.releasePointerCapture(e.pointerId);});
   document.getElementById('spm-zoom-in').addEventListener('click',()=>zoomAround(wrap.scrollLeft+wrap.clientWidth/2,1.5));
   document.getElementById('spm-zoom-out').addEventListener('click',()=>zoomAround(wrap.scrollLeft+wrap.clientWidth/2,1/1.5));
-  document.getElementById('spm-reset').addEventListener('click',()=>{zoom=1;selectedPoints=[];details.textContent='Click a graph point to view its details.';draw();});
+  fixPointButton.addEventListener('click',()=>{if(!selectedPoints.length)return;fixedFirst=!fixedFirst;fixPointButton.textContent=fixedFirst?'Unfix Point 1':'Fix Point 1';});
+  document.getElementById('spm-reset').addEventListener('click',()=>{zoom=1;selectedPoints=[];fixedFirst=false;fixPointButton.disabled=true;fixPointButton.textContent='Fix Point 1';details.textContent='Click a graph point to view its details.';draw();});
   window.addEventListener('resize',draw); draw();
 })();
 </script>
