@@ -83,6 +83,7 @@
   }
   function showPoint(index){
     if(index<0||index>=points.length)return;
+    if(selectedPoints.length===1 && !fixedFirst){details.innerHTML='<div class="spm-detail-title">Point 1 selected</div><span>Press <b>Fix Point 1</b> before selecting Point 2.</span>';return;}
     if(fixedFirst && selectedPoints.length) selectedPoints=[selectedPoints[0], index];
     else { if(selectedPoints.length>=2) selectedPoints=[]; selectedPoints.push(index); }
     fixPointButton.disabled=selectedPoints.length===0;
@@ -90,7 +91,7 @@
     const first=points[selectedPoints[0]], second=selectedPoints.length===2?points[selectedPoints[1]]:null;
     let html='<div class="spm-detail-title">Point '+selectedPoints.length+' selected</div><div class="spm-detail-point point-one"><strong>Point '+selectedPoints.length+'</strong><span>Time: <b>'+first.time+'</b></span><span>Speed: <b>'+first.speed+' km/h</b></span><span>Instant distance: <b>'+first.distance+' m</b></span></div>';
     if(second){const from=Math.min(selectedPoints[0],selectedPoints[1]),to=Math.max(selectedPoints[0],selectedPoints[1]);let rangeMeters=0;for(let i=from+1;i<=to;i++)rangeMeters+=Number(points[i].distance)||0;html='<div class="spm-detail-title">Point 1 → Point 2</div><div class="spm-detail-grid"><div class="spm-detail-point point-one"><strong>Point 1</strong><span>Time: <b>'+first.time+'</b></span><span>Speed: <b>'+first.speed+' km/h</b></span></div><div class="spm-detail-point point-two"><strong>Point 2</strong><span>Time: <b>'+second.time+'</b></span><span>Speed: <b>'+second.speed+' km/h</b></span></div></div><div class="spm-distance-result">Cumulative distance between points: <strong>'+(rangeMeters/1000).toFixed(3)+' km ('+Math.round(rangeMeters)+' m)</strong></div>';}
-    else html+='<span>Click one more point to calculate cumulative distance between points.</span>';
+    else html+='<span>Fix Point 1, then select the second point.</span>';
     details.innerHTML=html;draw();
   }
   function nearest(event){const rect=canvas.getBoundingClientRect(), scale=canvas.width/(rect.width*(window.devicePixelRatio||1)), px=(event.clientX-rect.left)*scale, g=canvas._geom;return Math.max(0,Math.min(points.length-1,Math.round(((px-g.left)/g.pw)*(points.length-1))));}
