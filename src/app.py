@@ -7129,6 +7129,8 @@ def _build_ssts_report_response(
         "bft_bpt_day_label": bft_bpt_day_value.strftime("%d-%m-%Y"),
         "bft_bpt_run": bool(bft_bpt_run),
         "bft_bpt_rows": [],
+        "bft_bpt_bft_not_done_count": 0,
+        "bft_bpt_bpt_not_done_count": 0,
         "bft_bpt_error": "",
     }
     if active_report_tab == "pf_entering":
@@ -7195,7 +7197,16 @@ def _build_ssts_report_response(
     elif active_report_tab == "bft_bpt" and bft_bpt_run:
         try:
             token = fetch_ssts_token()
-            pf_context["bft_bpt_rows"] = _fetch_ssts_bft_bpt_zero_rows(bft_bpt_day_value, token)
+            rows = _fetch_ssts_bft_bpt_zero_rows(bft_bpt_day_value, token)
+            pf_context["bft_bpt_rows"] = rows
+            pf_context["bft_bpt_bft_not_done_count"] = sum(
+                1 for row in rows
+                if row.get("_bft_score") is not None and float(row.get("_bft_score")) == 0
+            )
+            pf_context["bft_bpt_bpt_not_done_count"] = sum(
+                1 for row in rows
+                if row.get("_bpt_score") is not None and float(row.get("_bpt_score")) == 0
+            )
         except (RuntimeError, ValueError, urlerror.URLError, json.JSONDecodeError) as exc:
             pf_context["bft_bpt_error"] = str(exc)
     latest_run = context.get("latest_run")

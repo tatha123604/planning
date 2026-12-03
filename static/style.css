@@ -606,6 +606,11 @@ tr.warn td { background: rgba(255, 149, 128, 0.08); }
 ul { padding-left: 18px; margin: 6px 0; }
 .hint { font-size: 12px; color: #8b92a8; margin: 6px 0; }
 .bft-bpt-result-count { font-size: 15px; font-weight: 700; color: #facc15; }
+.bft-bpt-total-counts { display: flex; gap: 12px; flex-wrap: wrap; margin: 8px 0 14px; }
+.bft-bpt-total-counts span { padding: 9px 14px; border-radius: 10px; font-weight: 800; font-size: 14px; }
+.bft-bpt-total-counts strong { margin-left: 5px; font-size: 18px; }
+.bft-total { color: #fecaca; background: rgba(220, 38, 38, 0.16); border: 1px solid rgba(248, 113, 113, 0.55); }
+.bpt-total { color: #fed7aa; background: rgba(234, 88, 12, 0.16); border: 1px solid rgba(251, 146, 60, 0.55); }
 .summary-chip {
   padding: 8px 12px;
   border-radius: 12px;
