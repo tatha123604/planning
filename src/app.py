@@ -7131,6 +7131,7 @@ def _build_ssts_report_response(
         "bft_bpt_rows": [],
         "bft_bpt_bft_not_done_count": 0,
         "bft_bpt_bpt_not_done_count": 0,
+        "bft_bpt_train_count": 0,
         "bft_bpt_error": "",
     }
     if active_report_tab == "pf_entering":
@@ -7207,6 +7208,12 @@ def _build_ssts_report_response(
                 1 for row in rows
                 if row.get("_bpt_score") is not None and float(row.get("_bpt_score")) == 0
             )
+            train_numbers = {
+                str(row.get("trainNo", row.get("train_no", row.get("train", "")))).strip()
+                for row in rows
+                if str(row.get("trainNo", row.get("train_no", row.get("train", "")))).strip()
+            }
+            pf_context["bft_bpt_train_count"] = len(train_numbers)
         except (RuntimeError, ValueError, urlerror.URLError, json.JSONDecodeError) as exc:
             pf_context["bft_bpt_error"] = str(exc)
     latest_run = context.get("latest_run")
