@@ -2436,11 +2436,11 @@ def _fetch_ssts_bulk_analysis_crew_fallbacks(report_day: date, token: str) -> di
     return fallbacks
 
 
-def _fetch_ssts_bft_bpt_zero_rows(report_day: date, token: str) -> list[dict[str, object]]:
-    """Return Detailed Results rows where BFT or BPT is exactly zero."""
+def _fetch_ssts_bft_bpt_zero_rows(report_day: date, token: str) -> tuple[list[dict[str, object]], int]:
+    """Return zero-result rows plus the total unique trains analysed in Detailed Results."""
     preset_id = _fetch_ssts_default_config_preset_id(token)
     if not preset_id:
-        return []
+        return [], 0
     response = _ssts_get_json_with_params(
         f"{SSTS_API_BASE_URL}/timetable/tc/bulk_analysis_results",
         {"date": report_day.isoformat(), "configPresetId": preset_id},
@@ -2448,7 +2448,13 @@ def _fetch_ssts_bft_bpt_zero_rows(report_day: date, token: str) -> list[dict[str
     )
     raw_rows = response.get("detailedResults") if isinstance(response, dict) else None
     if not isinstance(raw_rows, list):
-        return []
+        return [], 0
+    all_train_numbers = {
+        _normalize_pf_train_no(raw.get("trainNo") or raw.get("train_no") or raw.get("train"))
+        for raw in raw_rows
+        if isinstance(raw, dict)
+        and _normalize_pf_train_no(raw.get("trainNo") or raw.get("train_no") or raw.get("train"))
+    }
     train_rows_by_date: dict[str, list[dict[str, object]]] = {}
     report_dates = {report_day}
     for raw in raw_rows:
@@ -2556,7 +2562,7 @@ def _fetch_ssts_bft_bpt_zero_rows(report_day: date, token: str) -> list[dict[str
             row["_crew_name"] = crew_name_value
             row["_crew_id"] = crew_id_value
             selected.append(row)
-    return selected
+    return selected, len(all_train_numbers)
 
 
 def _build_ssts_pf_crew_fallbacks(report_day: date, token: str) -> dict[str, str]:
@@ -7198,7 +7204,7 @@ def _build_ssts_report_response(
     elif active_report_tab == "bft_bpt" and bft_bpt_run:
         try:
             token = fetch_ssts_token()
-            rows = _fetch_ssts_bft_bpt_zero_rows(bft_bpt_day_value, token)
+            rows, total_trains = _fetch_ssts_bft_bpt_zero_rows(bft_bpt_day_value, token)
             pf_context["bft_bpt_rows"] = rows
             pf_context["bft_bpt_bft_not_done_count"] = sum(
                 1 for row in rows
@@ -7208,12 +7214,7 @@ def _build_ssts_report_response(
                 1 for row in rows
                 if row.get("_bpt_score") is not None and float(row.get("_bpt_score")) == 0
             )
-            train_numbers = {
-                str(row.get("trainNo", row.get("train_no", row.get("train", "")))).strip()
-                for row in rows
-                if str(row.get("trainNo", row.get("train_no", row.get("train", "")))).strip()
-            }
-            pf_context["bft_bpt_train_count"] = len(train_numbers)
+            pf_context["bft_bpt_train_count"] = total_trains
         except (RuntimeError, ValueError, urlerror.URLError, json.JSONDecodeError) as exc:
             pf_context["bft_bpt_error"] = str(exc)
     latest_run = context.get("latest_run")
