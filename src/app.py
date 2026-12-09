@@ -2561,6 +2561,15 @@ def _fetch_ssts_bft_bpt_zero_rows(report_day: date, token: str) -> tuple[list[di
                         break
             row["_crew_name"] = crew_name_value
             row["_crew_id"] = crew_id_value
+            row["_speed_chart_link"] = _pf_build_chart_link({
+                "train_date_iso": train_date_key,
+                "train_no": train_no,
+                "device_id": raw.get("deviceId") or raw.get("device_id") or raw.get("device") or "",
+                "org": train_origin,
+                "dest": train_destination,
+                "train_dep_raw": train_info.get("dep") or raw.get("schDep") or raw.get("sch_dep") or "",
+                "train_arr_raw": train_info.get("arr") or raw.get("schArr") or raw.get("sch_arr") or "",
+            })
             selected.append(row)
     return selected, len(all_train_numbers)
 

@@ -1022,7 +1022,7 @@
         </div>
         <div class="table-wrap">
           <table class="data-table" data-export-selected-only="true" data-export-title="SSTS BFT BPT Test Report">
-            <thead><tr><th class="skip-pdf-col">Select</th><th>Date</th><th>Train No.</th><th>Rake No.</th><th>Scheduled Departure</th><th>Scheduled Arrival</th><th>Origin</th><th>Destination</th><th>Crew ID</th><th>Crew Name</th><th>BFT Result</th><th>BPT Result</th><th>Remarks</th></tr></thead>
+            <thead><tr><th class="skip-pdf-col">Select</th><th>Date</th><th>Train No.</th><th>SSTS Speed Chart</th><th>Rake No.</th><th>Scheduled Departure</th><th>Scheduled Arrival</th><th>Origin</th><th>Destination</th><th>Crew ID</th><th>Crew Name</th><th>BFT Result</th><th>BPT Result</th><th>Remarks</th></tr></thead>
             <tbody>
               {% for row in bft_bpt_rows %}
               {% set bft_score = row.get('_bft_score') %}
@@ -1031,6 +1031,7 @@
                 <td class="skip-pdf-col"><input type="checkbox" data-export-row-select aria-label="Select this BFT/BPT row for export" /></td>
                 <td>{{ bft_bpt_day_label }}</td>
                 <td>{{ row.get('trainNo', row.get('train_no', row.get('train', '—'))) }}</td>
+                <td>{% if row.get('_speed_chart_link') %}<a class="bft-bpt-speed-chart-link" href="{{ row.get('_speed_chart_link') }}" target="_blank" rel="noreferrer">Open chart</a>{% else %}—{% endif %}</td>
                 <td>{{ row.get('_rake_no', '—') }}</td>
                 <td>{{ row.get('_sch_dep', '—') }}</td>
                 <td>{{ row.get('_sch_arr', '—') }}</td>
@@ -1056,7 +1057,7 @@
                 </td>
               </tr>
               {% else %}
-              <tr><td colspan="13">No BFT/BPT zero result found for this date.</td></tr>
+              <tr><td colspan="14">No BFT/BPT zero result found for this date.</td></tr>
               {% endfor %}
             </tbody>
           </table>
