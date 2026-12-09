@@ -613,8 +613,6 @@ ul { padding-left: 18px; margin: 6px 0; }
 .bft-total { color: #fecaca; background: rgba(220, 38, 38, 0.16); border: 1px solid rgba(248, 113, 113, 0.55); }
 .bpt-total { color: #fed7aa; background: rgba(234, 88, 12, 0.16); border: 1px solid rgba(251, 146, 60, 0.55); }
 .train-total { color: #bae6fd; background: rgba(14, 116, 144, 0.18); border: 1px solid rgba(56, 189, 248, 0.55); }
-.bft-bpt-speed-chart-link { display: inline-block; padding: 5px 9px; border-radius: 7px; background: rgba(34, 211, 238, 0.16); border: 1px solid rgba(34, 211, 238, 0.55); color: #67e8f9; font-weight: 800; font-size: 12px; text-decoration: none; white-space: nowrap; }
-.bft-bpt-speed-chart-link:hover { background: rgba(34, 211, 238, 0.28); color: #cffafe; }
 .summary-chip {
   padding: 8px 12px;
   border-radius: 12px;
