@@ -15,7 +15,9 @@ import re
 from urllib.parse import urlencode
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import RedirectResponse, Response
@@ -47,6 +49,7 @@ MAX_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 RTIS_RETENTION_DAYS = 3
 RTIS_ANALYSIS_RETENTION_COUNT = 10
 RTIS_REPORT_RETENTION_DAYS = 2
+MAX_SPM_PDF_PAGES = 1000
 NS = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 HEADERS = ("Sr.No.", "Device Id", "Loco No.", "Latitude", "Longitude", "Station",
            "Event Time", "Event Type", "Speed", "Division Code", "Reporting Time",
@@ -211,6 +214,122 @@ def _parse_spm_text(content: bytes, time_from: str = "", time_to: str = "") -> t
     metadata["row_count"] = str(len(points))
     metadata["stop_count"] = str(sum(1 for point in points if point["stop"]))
     return metadata, points
+
+
+SPM_COLUMNS = [
+    "Date Time", "Date", "Time", "Distance (Meters)", "Speed (kmph)",
+    "Coasting Distance (Meters)", "Coasting Time (Sec.)", "DB App. Duration (Sec.)",
+    "OHE Voltage (KV)", "OHE Current (Amp)", "Run Energy (kWh)",
+    "Halt Energy (kWh)", "Total Energy (kWh)", "Events/Remarks",
+]
+
+
+def _parse_spm_pdf(content: bytes, filename: str, time_from: str = "", time_to: str = "") -> tuple[dict[str, str], list[dict[str, object]]]:
+    """Parse selectable text rows from an Autometers short-term SPM PDF."""
+    reader = _rtis_pdf_reader(content)
+    if reader.is_encrypted:
+        raise ValueError("Password-protected PDFs are not supported.")
+    if len(reader.pages) > MAX_SPM_PDF_PAGES:
+        raise ValueError(f"PDF exceeds the {MAX_SPM_PDF_PAGES}-page SPM report limit.")
+    metadata: dict[str, str] = {}
+    points: list[dict[str, object]] = []
+    event_rows: dict[str, list[str]] = {}
+    row_pattern = re.compile(r"^(\d{2}/\d{2}/\d{4})\s+(\d{2}:\d{2}:\d{2})\s+(.+)$")
+    for page_index, page in enumerate(reader.pages):
+        page_text = page.extract_text() or ""
+        if page_index == 0:
+            identifiers = re.findall(r"\b\d{6,}\b", page_text)
+            if len(identifiers) > 1:
+                metadata["equipment_no"], metadata["loco_no"] = identifiers[:2]
+        for line in page_text.splitlines():
+            train_match = re.search(r"Train No\s*:-?\s*([^\s]+)", line, re.IGNORECASE)
+            if train_match:
+                metadata.setdefault("train_no", train_match.group(1))
+            match = row_pattern.match(line.strip())
+            if not match:
+                continue
+            date_value, time_value, remainder = match.groups()
+            timestamp = datetime.strptime(f"{date_value} {time_value}", "%d/%m/%Y %H:%M:%S")
+            key = timestamp.strftime("%d-%m-%Y %H:%M:%S")
+            if re.search(r"\b(?:DB|COASTING|ON|OFF)\b", remainder, re.IGNORECASE):
+                event_rows.setdefault(key, []).append(remainder.strip())
+                continue
+            tokens = remainder.split()
+            numeric_values = []
+            for token in tokens:
+                # Adjacent PDF cells can be extracted together, e.g. "5162.89-1".
+                numeric_values.extend(float(value) for value in re.findall(r"[-+]?(?:\d+\.\d+|\d+|\.\d+)", token))
+            if len(numeric_values) < 4:
+                continue
+            voltage, current = numeric_values[:2]
+            speed, distance = numeric_values[-2:]
+            middle = numeric_values[2:-2]
+            remarks = " ".join(token for token in tokens if not re.search(r"\d", token)).strip()
+            points.append({
+                "time": key, "date": timestamp.strftime("%d/%m/%Y"),
+                "speed": speed, "distance": distance, "cumulative_distance": None,
+                "coasting_distance": middle[5] if len(middle) > 5 else None,
+                "coasting_time": middle[2] if len(middle) > 2 else None,
+                "db_duration": middle[4] if len(middle) > 4 else None,
+                "ohe_voltage": voltage, "ohe_current": current,
+                "run_energy": middle[1] if len(middle) > 1 else None,
+                "halt_energy": middle[0] if middle else None,
+                "total_energy": middle[3] if len(middle) > 3 else None,
+                "events": remarks, "stop": speed == 0,
+            })
+    for point in points:
+        if event_rows.get(str(point["time"])):
+            point["events"] = "; ".join(filter(None, [str(point.get("events") or ""), *event_rows[str(point["time"])] ]))
+    if time_from or time_to:
+        if not time_from or not time_to:
+            raise ValueError("Provide both From time and To time, or leave both blank.")
+        try:
+            from_value = datetime.strptime(time_from[:5], "%H:%M").time()
+            to_value = datetime.strptime(time_to[:5], "%H:%M").time()
+        except ValueError:
+            raise ValueError("Use valid From time and To time values.") from None
+        if from_value <= to_value:
+            points = [p for p in points if from_value <= datetime.strptime(str(p["time"]), "%d-%m-%Y %H:%M:%S").time() <= to_value]
+        else:
+            points = [p for p in points if (t := datetime.strptime(str(p["time"]), "%d-%m-%Y %H:%M:%S").time()) >= from_value or t <= to_value]
+    if not points:
+        raise ValueError("No readable SPM readings found. The PDF must contain selectable text, not scanned page images.")
+    metadata.update(filename=filename, report_date=str(points[0]["time"])[:10],
+                    row_count=str(len(points)), stop_count=str(sum(bool(p["stop"]) for p in points)),
+                    time_from=time_from, time_to=time_to)
+    return metadata, points
+
+
+def _spm_excel_bytes(filename: str, points: list[dict[str, object]]) -> bytes:
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "SPM Data"
+    sheet.append([f"SPM Data - {filename}"])
+    sheet.merge_cells(start_row=1, start_column=1, end_row=1, end_column=len(SPM_COLUMNS))
+    sheet["A1"].font = Font(bold=True, size=14, color="16314C")
+    sheet.append(SPM_COLUMNS)
+    for cell in sheet[2]:
+        cell.fill = PatternFill("solid", fgColor="16314C")
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    for point in points:
+        timestamp = datetime.strptime(str(point.get("time") or ""), "%d-%m-%Y %H:%M:%S")
+        sheet.append([timestamp, timestamp.date(), timestamp.time(), point.get("distance"), point.get("speed"),
+                      point.get("coasting_distance"), point.get("coasting_time"), point.get("db_duration"),
+                      point.get("ohe_voltage"), point.get("ohe_current"), point.get("run_energy"),
+                      point.get("halt_energy"), point.get("total_energy"), point.get("events")])
+        row = sheet.max_row
+        sheet.cell(row, 1).number_format = "dd/mm/yyyy hh:mm:ss"
+        sheet.cell(row, 2).number_format = "dd/mm/yyyy"
+        sheet.cell(row, 3).number_format = "hh:mm:ss"
+        sheet.cell(row, len(SPM_COLUMNS)).data_type = "s"
+    sheet.freeze_panes = "A3"
+    sheet.auto_filter.ref = f"A2:{get_column_letter(len(SPM_COLUMNS))}{sheet.max_row}"
+    for index, width in enumerate([22, 14, 12, 18, 14, 24, 20, 22, 18, 19, 18, 18, 18, 36], start=1):
+        sheet.column_dimensions[get_column_letter(index)].width = width
+    output = BytesIO()
+    workbook.save(output)
+    return output.getvalue()
 
 
 def train_type_filters():
@@ -1054,12 +1173,17 @@ def spm_analysis_page(request: Request):
 def spm_analysis_upload(request: Request, spm_file: UploadFile = File(...), time_from: str = Form(""), time_to: str = Form("")):
     filename = (spm_file.filename or "spm-report.txt").replace("\\", "/").split("/")[-1]
     try:
-        if Path(filename).suffix.lower() not in {".txt", ".log"}:
-            raise ValueError("Upload an SPM text file (.txt or .log).")
+        suffix = Path(filename).suffix.lower()
+        if suffix not in {".txt", ".log", ".pdf"}:
+            raise ValueError("Upload an SPM .txt, .log or PDF report.")
         content = spm_file.file.read(MAX_BYTES + 1)
         if len(content) > MAX_BYTES:
             raise ValueError(f"File exceeds the {MAX_UPLOAD_MB} MB limit.")
-        metadata, points = _parse_spm_text(content, time_from, time_to)
+        metadata, points = (
+            _parse_spm_pdf(content, filename, time_from, time_to)
+            if suffix == ".pdf"
+            else _parse_spm_text(content, time_from, time_to)
+        )
         metadata["time_from"] = time_from
         metadata["time_to"] = time_to
         metadata["filename"] = filename
@@ -1068,15 +1192,54 @@ def spm_analysis_upload(request: Request, spm_file: UploadFile = File(...), time
             name="spm_analysis.html",
             context={"active_page": "spm_analysis", "metadata": metadata, "points": points, "error": ""},
         )
-    except ValueError as exc:
+    except Exception as exc:
         return templates.TemplateResponse(
             request=request,
             name="spm_analysis.html",
-            context={"active_page": "spm_analysis", "metadata": {}, "points": [], "error": str(exc)},
+            context={"active_page": "spm_analysis", "metadata": {}, "points": [],
+                     "error": str(exc) if isinstance(exc, ValueError) else "Could not read this SPM report. Check that it is a valid, text-based PDF or SPM text file."},
             status_code=400,
         )
     finally:
         spm_file.file.close()
+
+
+@router.post("/rtis/spm-analysis/export.xlsx")
+async def spm_analysis_export(request: Request):
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        raise HTTPException(400, "Invalid SPM export request.") from exc
+    if not isinstance(payload, dict) or not isinstance(payload.get("points"), list):
+        raise HTTPException(400, "SPM export data is missing.")
+    rows = payload["points"]
+    if not rows or len(rows) > 100_000:
+        raise HTTPException(400, "SPM export must contain between 1 and 100,000 data rows.")
+    points = []
+    numeric_columns = ("distance", "speed", "coasting_distance", "coasting_time", "db_duration",
+                       "ohe_voltage", "ohe_current", "run_energy", "halt_energy", "total_energy")
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        timestamp = str(row.get("time") or "")
+        try:
+            datetime.strptime(timestamp, "%d-%m-%Y %H:%M:%S")
+            point = {key: row.get(key) for key in (*numeric_columns, "events", "time")}
+            for key in numeric_columns:
+                if point.get(key) is not None:
+                    number = float(point[key])
+                    if not math.isfinite(number):
+                        raise ValueError
+                    point[key] = number
+            point["events"] = str(point.get("events") or "")[:500]
+            points.append(point)
+        except (ValueError, TypeError):
+            raise HTTPException(400, "SPM export contains an invalid row.") from None
+    filename = re.sub(r"[^A-Za-z0-9_-]+", "_", Path(str(payload.get("filename") or "SPM_Report")).stem)[:80] or "SPM_Report"
+    content = _spm_excel_bytes(filename, points)
+    return Response(content=content,
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{filename}_SPM_Data.xlsx"'})
 
 
 def prune_rtis_analysis_history(session: Session, keep: int = RTIS_ANALYSIS_RETENTION_COUNT) -> None:

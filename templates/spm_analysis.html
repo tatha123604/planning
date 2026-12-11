@@ -2,11 +2,13 @@
 {% block title %}SPM Analysis{% endblock %}
 {% block content %}
 <header>
-  <div><h1>SPM Analysis</h1><p>Upload a SPM text report to inspect speed against time and distance.</p></div>
+  <div><h1>SPM Analysis</h1><p>Upload an SPM text report or short-term digital PDF to inspect speed against time and distance.</p></div>
   <div class="header-actions"><a class="ghost small" href="/rtis/analysis">RTIS Analysis</a><a class="ghost small" href="/logout">Logout</a></div>
 </header>
+{% if error %}<section class="card" role="alert"><p class="error-text">{{ error }}</p></section>{% endif %}
 
 <section class="card spm-upload-card">
+  <h2>Upload SPM text report</h2>
   <form method="post" action="/rtis/spm-analysis/upload" enctype="multipart/form-data" class="rtis-form">
     <label class="file-field">SPM text file (.txt/.log)
       <input type="file" name="spm_file" accept=".txt,.log" required />
@@ -15,15 +17,28 @@
     <label>To time<input type="time" name="time_to" step="1" /></label>
     <button type="submit">Upload and plot</button>
   </form>
-  {% if error %}<p class="error-text" role="alert">{{ error }}</p>{% endif %}
-  <p class="hint">Set both times for a focused analysis period, or leave them blank for the full recording. Click any point to see time, speed and distance. Drag across the chart to zoom; use Reset to return to the plotted range.</p>
+  <p class="hint">Set both times for a focused analysis period, or leave them blank for the full recording.</p>
+</section>
+
+<section class="card spm-upload-card">
+  <h2>Upload short-term report PDF</h2>
+  <form method="post" action="/rtis/spm-analysis/upload" enctype="multipart/form-data" class="rtis-form">
+    <label class="file-field">Autometers report (.pdf)
+      <input type="file" name="spm_file" accept=".pdf,application/pdf" required />
+    </label>
+    <label>From time<input type="time" name="time_from" step="1" /></label>
+    <label>To time<input type="time" name="time_to" step="1" /></label>
+    <button type="submit">Upload PDF and plot</button>
+  </form>
+  <p class="hint">Text-based Autometers short-term PDFs are supported. Scanned image-only PDFs cannot be read.</p>
+  <p class="hint">Click any graph point to see its time, speed and distance. Drag across the chart to zoom; use Reset to return to the full range.</p>
 </section>
 
 {% if points %}
 <section class="card">
   <div class="spm-summary">
     <div class="spm-title-block"><h2><span class="spm-title-main">Speed–Time Graph</span>{% if metadata.report_date %}<span class="spm-date-title">{{ metadata.report_date }}</span>{% endif %}</h2><span class="spm-file-meta">{{ metadata.filename }} · {{ metadata.row_count }} points · {{ metadata.stop_count }} stop points{% if metadata.time_from and metadata.time_to %} · {{ metadata.time_from }}–{{ metadata.time_to }}{% endif %}</span></div>
-    <div class="spm-meta-chips"><span class="spm-meta-chip spm-train-chip">Train <b>{{ metadata.train_no or '—' }}</b></span><span class="spm-meta-chip spm-loco-chip">Loco <b>{{ metadata.loco_no or '—' }}</b></span></div>
+    <div class="spm-meta-chips"><span class="spm-meta-chip spm-train-chip">Train <b>{{ metadata.train_no or '—' }}</b></span><span class="spm-meta-chip spm-loco-chip">Loco <b>{{ metadata.loco_no or '—' }}</b></span><button type="button" id="spm-export-excel">Download Excel</button></div>
   </div>
   <div class="spm-chart-head">
     <span class="spm-chart-caption">Speed profile with stop/start markers</span>
@@ -36,16 +51,48 @@
   </div>
   <div id="spm-point-details" class="spm-point-details" role="status" aria-live="polite">Click a graph point to view its details.</div>
 </section>
+<section class="card">
+  <div class="spm-table-heading"><h2>SPM Data</h2><span class="hint">Showing up to 250 of {{ points|length }} rows. Download Excel for the complete data.</span></div>
+  <div class="spm-data-scroll"><table class="spm-data-table"><thead><tr><th>Date</th><th>Time</th><th>Distance (m)</th><th>Speed (km/h)</th><th>Coasting distance (m)</th><th>Coasting time (sec)</th><th>DB duration (sec)</th><th>OHE voltage (kV)</th><th>OHE current (A)</th><th>Run energy (kWh)</th><th>Halt energy (kWh)</th><th>Total energy (kWh)</th><th>Events / remarks</th></tr></thead><tbody>
+  {% for point in points[:250] %}<tr><td>{{ point.date }}</td><td>{{ point.time[11:] }}</td><td>{{ point.distance if point.distance is not none else '' }}</td><td>{{ point.speed if point.speed is not none else '' }}</td><td>{{ point.coasting_distance if point.coasting_distance is not none else '' }}</td><td>{{ point.coasting_time if point.coasting_time is not none else '' }}</td><td>{{ point.db_duration if point.db_duration is not none else '' }}</td><td>{{ point.ohe_voltage if point.ohe_voltage is not none else '' }}</td><td>{{ point.ohe_current if point.ohe_current is not none else '' }}</td><td>{{ point.run_energy if point.run_energy is not none else '' }}</td><td>{{ point.halt_energy if point.halt_energy is not none else '' }}</td><td>{{ point.total_energy if point.total_energy is not none else '' }}</td><td>{{ point.events }}</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
 {% endif %}
 
 <style>
 .spm-summary{display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:14px;padding:4px 0 14px;border-bottom:1px solid rgba(148,163,184,.22)}.spm-title-block{display:flex!important;flex-direction:column;gap:6px!important}.spm-title-block h2{margin:0;display:flex;align-items:center;gap:10px;color:#f8fafc;font-size:1.35rem;letter-spacing:.01em}.spm-title-main{background:linear-gradient(90deg,#f8fafc,#93c5fd);-webkit-background-clip:text;background-clip:text;color:transparent}.spm-date-title{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;background:rgba(250,204,21,.16);border:1px solid rgba(250,204,21,.7);color:#fde047;font-size:.8rem;font-weight:800;letter-spacing:.03em}.spm-file-meta{color:#94a3b8;font-size:.88rem}.spm-meta-chips{display:flex;gap:9px!important;align-items:center}.spm-meta-chip{padding:8px 12px;border-radius:999px;font-weight:700;letter-spacing:.02em;border:1px solid}.spm-meta-chip b{margin-left:4px;color:#fff}.spm-train-chip{color:#67e8f9;border-color:#0891b2;background:rgba(8,145,178,.18)}.spm-loco-chip{color:#c4b5fd;border-color:#7c3aed;background:rgba(124,58,237,.18)}.spm-chart-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:10px}.spm-chart-caption{color:#94a3b8;font-size:.9rem}.spm-chart-controls{display:flex;gap:8px}.spm-chart-wrap{position:relative;overflow:auto;border:1px solid var(--card-border);border-radius:10px;background:rgba(15,23,42,.55);cursor:crosshair}.spm-chart-wrap canvas{display:block;min-width:100%;touch-action:none}.spm-y-axis{position:sticky;left:0;z-index:4;width:62px;height:470px;margin-right:-62px;margin-bottom:-470px;display:flex;flex-direction:column;justify-content:space-between;padding:28px 8px 84px 0;box-sizing:border-box;background:rgba(15,23,42,.92);color:#cbd5e1;font:12px sans-serif;text-align:right;pointer-events:none}.spm-y-axis span{display:block;line-height:1}.spm-chart-wrap.is-panning{cursor:grabbing}.spm-selection{position:absolute;top:0;height:100%;background:rgba(45,212,191,.16);border-left:1px solid #2dd4bf;border-right:1px solid #2dd4bf;pointer-events:none}.spm-point-details{margin-top:12px;min-height:42px;border-left:4px solid #2dd4bf;padding:10px 12px;background:rgba(45,212,191,.08);font-weight:600}.spm-point-details span{margin-right:18px;color:#cbd5e1;font-weight:400}
 .spm-detail-title{font-weight:800;color:#f8fafc;margin-bottom:8px}.spm-detail-grid{display:flex;gap:10px;flex-wrap:wrap}.spm-detail-point{flex:1 1 300px;padding:9px 11px;border-radius:8px;background:rgba(15,23,42,.72);border-left:4px solid}.spm-detail-point.point-one{border-color:#facc15}.spm-detail-point.point-two{border-color:#fb923c}.spm-detail-point strong{display:block;font-size:1rem;margin-bottom:5px}.spm-detail-point.point-one strong{color:#facc15}.spm-detail-point.point-two strong{color:#fb923c}.spm-detail-point span{display:block;margin:2px 0;color:#cbd5e1;font-weight:400}.spm-detail-point b{color:#f8fafc;font-weight:800}.spm-distance-result{margin-top:9px;padding:9px 11px;border-radius:8px;background:rgba(45,212,191,.14);color:#99f6e4}.spm-distance-result strong{color:#f8fafc;font-size:1.05rem}
+.spm-table-heading{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}.spm-data-scroll{overflow:auto;max-height:560px;border:1px solid var(--card-border);border-radius:8px}.spm-data-table{border-collapse:collapse;min-width:1200px;width:100%;font-size:.82rem}.spm-data-table th{position:sticky;top:0;background:#16314c;color:#fff;text-align:left;padding:8px;white-space:nowrap}.spm-data-table td{padding:6px 8px;border-bottom:1px solid rgba(148,163,184,.16);white-space:nowrap}.spm-data-table tbody tr:nth-child(even){background:rgba(148,163,184,.06)}
 </style>
 {% if points %}
 <script>
 (() => {
   const points = {{ points|tojson }};
+  const sourceFilename = {{ metadata.filename|tojson }};
+  const exportButton = document.getElementById('spm-export-excel');
+  exportButton.addEventListener('click', async () => {
+    const originalLabel = exportButton.textContent;
+    exportButton.disabled = true;
+    exportButton.textContent = 'Preparing Excel…';
+    try {
+      const response = await fetch('/rtis/spm-analysis/export.xlsx', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({filename: sourceFilename, points})
+      });
+      if (!response.ok) throw new Error('Excel export failed. Please upload the report again.');
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${sourceFilename.replace(/\.[^.]+$/, '') || 'SPM_Report'}_SPM_Data.xlsx`;
+      document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+    } catch (error) {
+      window.alert(error.message || 'Excel export failed.');
+    } finally {
+      exportButton.disabled = false;
+      exportButton.textContent = originalLabel;
+    }
+  });
   const canvas = document.getElementById('spm-chart');
   const wrap = document.getElementById('spm-chart-wrap');
   const selection = document.getElementById('spm-selection');

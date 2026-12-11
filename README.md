@@ -152,6 +152,13 @@ including every page. Excel keeps train/device/loco identifiers as text and
 provides a frozen header and filters. PDF uses landscape A3 pages with repeated
 headers and page numbers. These routes require the same login as the rest of RTIS.
 
+### SPM Analysis
+
+Open `/rtis/spm-analysis` to upload Medha `.txt`/`.log` reports or text-based
+Autometers short-term digital report PDFs (up to 25 MB and 1,000 pages). The
+page plots speed against time, previews parsed readings, and downloads all
+readings as a typed `.xlsx` workbook. Scanned image-only PDFs are not supported.
+
 ## Customize
 - Edit `config/requirements.json` to change required numbers (used for seeding).
 - Add or modify rows in `data/employees.csv` with ISO dates (YYYY-MM-DD) for seeding.
