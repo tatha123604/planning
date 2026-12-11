@@ -157,7 +157,40 @@ class RtisReport(SQLModel, table=True):
     filenames: str = "{}"
 
 
-def _parse_spm_text(content: bytes, time_from: str = "", time_to: str = "") -> tuple[dict[str, str], list[dict[str, object]]]:
+def _filter_spm_period(
+    points: list[dict[str, object]], time_from: str, time_to: str,
+    date_from: str, date_to: str,
+) -> list[dict[str, object]]:
+    if date_from or date_to:
+        if not date_from or not date_to:
+            raise ValueError("Provide both From date and To date, or leave both blank.")
+        try:
+            start_date = date.fromisoformat(date_from)
+            end_date = date.fromisoformat(date_to)
+            start_time = clock_time.fromisoformat(time_from) if time_from else clock_time.min
+            end_time = clock_time.fromisoformat(time_to) if time_to else clock_time.max
+        except ValueError:
+            raise ValueError("Use valid dates and times.") from None
+        start = datetime.combine(start_date, start_time)
+        end = datetime.combine(end_date, end_time)
+        if start > end:
+            raise ValueError("From date and time must be before To date and time.")
+        return [point for point in points if start <= datetime.strptime(str(point["time"]), "%d-%m-%Y %H:%M:%S") <= end]
+    if time_from or time_to:
+        if not time_from or not time_to:
+            raise ValueError("Provide both From time and To time, or leave both blank.")
+        try:
+            start_time = clock_time.fromisoformat(time_from)
+            end_time = clock_time.fromisoformat(time_to)
+        except ValueError:
+            raise ValueError("Use valid From time and To time values.") from None
+        if start_time <= end_time:
+            return [point for point in points if start_time <= datetime.strptime(str(point["time"]), "%d-%m-%Y %H:%M:%S").time() <= end_time]
+        return [point for point in points if (point_time := datetime.strptime(str(point["time"]), "%d-%m-%Y %H:%M:%S").time()) >= start_time or point_time <= end_time]
+    return points
+
+
+def _parse_spm_text(content: bytes, time_from: str = "", time_to: str = "", date_from: str = "", date_to: str = "") -> tuple[dict[str, str], list[dict[str, object]]]:
     """Parse Medha SPM short-term digital report rows into chart-ready points."""
     text = content.decode("utf-8-sig", errors="replace")
     metadata: dict[str, str] = {}
@@ -195,24 +228,15 @@ def _parse_spm_text(content: bytes, time_from: str = "", time_to: str = "") -> t
             "cumulative_distance": cumulative_distance,
             "stop": speed == 0,
         })
-    if time_from or time_to:
-        if not time_from or not time_to:
-            raise ValueError("Provide both From time and To time, or leave both blank.")
-        try:
-            from_value = datetime.strptime(time_from[:5], "%H:%M").time()
-            to_value = datetime.strptime(time_to[:5], "%H:%M").time()
-        except ValueError as exc:
-            raise ValueError("Use valid From time and To time values.") from exc
-        if from_value <= to_value:
-            points = [point for point in points if from_value <= datetime.strptime(str(point["time"]), "%d-%m-%Y %H:%M:%S").time() <= to_value]
-        else:
-            points = [point for point in points if datetime.strptime(str(point["time"]), "%d-%m-%Y %H:%M:%S").time() >= from_value or datetime.strptime(str(point["time"]), "%d-%m-%Y %H:%M:%S").time() <= to_value]
+    points = _filter_spm_period(points, time_from, time_to, date_from, date_to)
     if not points:
         raise ValueError("No SPM data rows found. Upload the Medha SPM text report format.")
     metadata.setdefault("filename", "SPM report")
     metadata["report_date"] = str(points[0]["time"])[:10]
     metadata["row_count"] = str(len(points))
     metadata["stop_count"] = str(sum(1 for point in points if point["stop"]))
+    metadata["date_from"] = date_from
+    metadata["date_to"] = date_to
     return metadata, points
 
 
@@ -224,7 +248,7 @@ SPM_COLUMNS = [
 ]
 
 
-def _parse_spm_pdf(content: bytes, filename: str, time_from: str = "", time_to: str = "") -> tuple[dict[str, str], list[dict[str, object]]]:
+def _parse_spm_pdf(content: bytes, filename: str, time_from: str = "", time_to: str = "", date_from: str = "", date_to: str = "") -> tuple[dict[str, str], list[dict[str, object]]]:
     """Parse selectable text rows from an Autometers short-term SPM PDF."""
     reader = _rtis_pdf_reader(content)
     if reader.is_encrypted:
@@ -280,23 +304,12 @@ def _parse_spm_pdf(content: bytes, filename: str, time_from: str = "", time_to: 
     for point in points:
         if event_rows.get(str(point["time"])):
             point["events"] = "; ".join(filter(None, [str(point.get("events") or ""), *event_rows[str(point["time"])] ]))
-    if time_from or time_to:
-        if not time_from or not time_to:
-            raise ValueError("Provide both From time and To time, or leave both blank.")
-        try:
-            from_value = datetime.strptime(time_from[:5], "%H:%M").time()
-            to_value = datetime.strptime(time_to[:5], "%H:%M").time()
-        except ValueError:
-            raise ValueError("Use valid From time and To time values.") from None
-        if from_value <= to_value:
-            points = [p for p in points if from_value <= datetime.strptime(str(p["time"]), "%d-%m-%Y %H:%M:%S").time() <= to_value]
-        else:
-            points = [p for p in points if (t := datetime.strptime(str(p["time"]), "%d-%m-%Y %H:%M:%S").time()) >= from_value or t <= to_value]
+    points = _filter_spm_period(points, time_from, time_to, date_from, date_to)
     if not points:
         raise ValueError("No readable SPM readings found. The PDF must contain selectable text, not scanned page images.")
     metadata.update(filename=filename, report_date=str(points[0]["time"])[:10],
                     row_count=str(len(points)), stop_count=str(sum(bool(p["stop"]) for p in points)),
-                    time_from=time_from, time_to=time_to)
+                    time_from=time_from, time_to=time_to, date_from=date_from, date_to=date_to)
     return metadata, points
 
 
@@ -1170,7 +1183,11 @@ def spm_analysis_page(request: Request):
 
 
 @router.post("/rtis/spm-analysis/upload")
-def spm_analysis_upload(request: Request, spm_file: UploadFile = File(...), time_from: str = Form(""), time_to: str = Form("")):
+def spm_analysis_upload(
+    request: Request, spm_file: UploadFile = File(...),
+    time_from: str = Form(""), time_to: str = Form(""),
+    date_from: str = Form(""), date_to: str = Form(""),
+):
     filename = (spm_file.filename or "spm-report.txt").replace("\\", "/").split("/")[-1]
     try:
         suffix = Path(filename).suffix.lower()
@@ -1180,9 +1197,9 @@ def spm_analysis_upload(request: Request, spm_file: UploadFile = File(...), time
         if len(content) > MAX_BYTES:
             raise ValueError(f"File exceeds the {MAX_UPLOAD_MB} MB limit.")
         metadata, points = (
-            _parse_spm_pdf(content, filename, time_from, time_to)
+            _parse_spm_pdf(content, filename, time_from, time_to, date_from, date_to)
             if suffix == ".pdf"
-            else _parse_spm_text(content, time_from, time_to)
+            else _parse_spm_text(content, time_from, time_to, date_from, date_to)
         )
         metadata["time_from"] = time_from
         metadata["time_to"] = time_to
