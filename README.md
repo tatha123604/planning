@@ -154,10 +154,11 @@ headers and page numbers. These routes require the same login as the rest of RTI
 
 ### SPM Analysis
 
-Open `/rtis/spm-analysis` to upload Medha `.txt`/`.log` reports or text-based
-Autometers short-term digital report PDFs (up to 25 MB and 1,000 pages). The
-page plots speed against time, previews parsed readings, and downloads all
-readings as a typed `.xlsx` workbook. Scanned image-only PDFs are not supported.
+Open `/rtis/spm-analysis` to upload Medha `.txt`/`.log` reports, tab-delimited
+LAXVEN speed-recorder exports saved as `.xls`, or text-based Autometers
+short-term digital report PDFs (up to 25 MB and 1,000 pages). The page plots
+speed against time, previews parsed readings, and downloads all readings as a
+typed `.xlsx` workbook. Scanned image-only PDFs are not supported.
 
 ## Customize
 - Edit `config/requirements.json` to change required numbers (used for seeding).

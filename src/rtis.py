@@ -16,6 +16,7 @@ from urllib.parse import urlencode
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 from openpyxl import Workbook, load_workbook
+from openpyxl.cell import WriteOnlyCell
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
@@ -240,11 +241,87 @@ def _parse_spm_text(content: bytes, time_from: str = "", time_to: str = "", date
     return metadata, points
 
 
+def _parse_spm_laxven_xls(content: bytes, filename: str, time_from: str = "", time_to: str = "", date_from: str = "", date_to: str = "") -> tuple[dict[str, str], list[dict[str, object]]]:
+    """Parse LAXVEN's tab-delimited speed-recorder export saved with .xls extension."""
+    text = content.decode("utf-8-sig", errors="replace")
+    if "LAXVEN speed Recorder File:" not in text[:1000]:
+        raise ValueError("This .xls file is not a supported LAXVEN speed-recorder export.")
+    lines = text.splitlines()
+    header_index = next((i for i, line in enumerate(lines[:20])
+                         if all(label.lower() in line.lower() for label in ("Time", "Distance", "Speed", "EventGn"))), None)
+    if header_index is None:
+        raise ValueError("LAXVEN column headers were not found in this file.")
+    points: list[dict[str, object]] = []
+    previous_distance: float | None = None
+    for line in lines[header_index + 1:]:
+        cells = [cell.strip() for cell in line.split("\t")]
+        if not cells or not re.match(r"^\d{2}/\d{2}/\d{2}\s+\d{2}:\d{2}:\d{2}$", cells[0]):
+            continue
+        try:
+            timestamp = datetime.strptime(cells[0], "%d/%m/%y %H:%M:%S")
+        except ValueError:
+            continue
+
+        def number(index: int) -> float | None:
+            if index >= len(cells) or cells[index] in {"", "----", "-----", "--------", "---------"}:
+                return None
+            try:
+                value = float(cells[index].replace(",", ""))
+            except ValueError:
+                return None
+            return value if math.isfinite(value) else None
+
+        cumulative_distance = number(1)
+        speed = number(2)
+        if cumulative_distance is None or speed is None:
+            continue
+        distance_meters = 0.0 if previous_distance is None else max(0.0, cumulative_distance - previous_distance) * 1000
+        previous_distance = cumulative_distance
+        event = cells[7] if len(cells) > 7 and cells[7] not in {"", "---------"} else ""
+        points.append({
+            "time": timestamp.strftime("%d-%m-%Y %H:%M:%S"),
+            "date": timestamp.strftime("%d/%m/%Y"),
+            "speed": speed,
+            "distance": distance_meters,
+            "cumulative_distance": cumulative_distance,
+            "db_distance": number(3),
+            "db_duration": number(4),
+            "coasting_distance": number(5) * 1000 if number(5) is not None else None,
+            "coasting_time": number(6),
+            "events": event,
+            "run_energy": number(8),
+            "halt_energy": number(9),
+            "total_energy": number(10),
+            "cumulative_energy": number(11),
+            "ohe_current": number(12),
+            "ohe_voltage": number(13),
+            "power_factor": number(14),
+            "stop": speed == 0,
+        })
+        if len(points) > 100_000:
+            raise ValueError("Upload at most 100,000 SPM readings in one file.")
+    points = _filter_spm_period(points, time_from, time_to, date_from, date_to)
+    if not points:
+        raise ValueError("No LAXVEN SPM readings match this date/time range.")
+    metadata = {
+        "filename": filename,
+        "report_date": str(points[0]["time"])[:10],
+        "row_count": str(len(points)),
+        "stop_count": str(sum(bool(point["stop"]) for point in points)),
+        "time_from": time_from,
+        "time_to": time_to,
+        "date_from": date_from,
+        "date_to": date_to,
+    }
+    return metadata, points
+
+
 SPM_COLUMNS = [
-    "Date Time", "Date", "Time", "Distance (Meters)", "Speed (kmph)",
+    "Date Time", "Date", "Time", "Distance (Meters)", "Cumulative Distance (Km)", "Speed (kmph)",
+    "DB Distance (Km)",
     "Coasting Distance (Meters)", "Coasting Time (Sec.)", "DB App. Duration (Sec.)",
     "OHE Voltage (KV)", "OHE Current (Amp)", "Run Energy (kWh)",
-    "Halt Energy (kWh)", "Total Energy (kWh)", "Events/Remarks",
+    "Halt Energy (kWh)", "Total Energy (kWh)", "Cumulative Energy (kWh)", "Power Factor", "Events/Remarks",
 ]
 
 
@@ -314,32 +391,36 @@ def _parse_spm_pdf(content: bytes, filename: str, time_from: str = "", time_to: 
 
 
 def _spm_excel_bytes(filename: str, points: list[dict[str, object]]) -> bytes:
-    workbook = Workbook()
-    sheet = workbook.active
-    sheet.title = "SPM Data"
-    sheet.append([f"SPM Data - {filename}"])
-    sheet.merge_cells(start_row=1, start_column=1, end_row=1, end_column=len(SPM_COLUMNS))
-    sheet["A1"].font = Font(bold=True, size=14, color="16314C")
-    sheet.append(SPM_COLUMNS)
-    for cell in sheet[2]:
+    workbook = Workbook(write_only=True)
+    sheet = workbook.create_sheet("SPM Data")
+    title_cell = WriteOnlyCell(sheet, value=f"SPM Data - {filename}")
+    title_cell.font = Font(bold=True, size=14, color="16314C")
+    sheet.append([title_cell])
+    header_cells = []
+    for value in SPM_COLUMNS:
+        cell = WriteOnlyCell(sheet, value=value)
         cell.fill = PatternFill("solid", fgColor="16314C")
         cell.font = Font(bold=True, color="FFFFFF")
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        header_cells.append(cell)
+    sheet.append(header_cells)
+    sheet.freeze_panes = "A3"
+    widths = [22, 14, 12, 18, 24, 14, 18, 24, 20, 22, 18, 19, 18, 18, 18, 24, 16, 36]
+    for index, width in enumerate(widths, start=1):
+        sheet.column_dimensions[get_column_letter(index)].width = width
     for point in points:
         timestamp = datetime.strptime(str(point.get("time") or ""), "%d-%m-%Y %H:%M:%S")
-        sheet.append([timestamp, timestamp.date(), timestamp.time(), point.get("distance"), point.get("speed"),
-                      point.get("coasting_distance"), point.get("coasting_time"), point.get("db_duration"),
-                      point.get("ohe_voltage"), point.get("ohe_current"), point.get("run_energy"),
-                      point.get("halt_energy"), point.get("total_energy"), point.get("events")])
-        row = sheet.max_row
-        sheet.cell(row, 1).number_format = "dd/mm/yyyy hh:mm:ss"
-        sheet.cell(row, 2).number_format = "dd/mm/yyyy"
-        sheet.cell(row, 3).number_format = "hh:mm:ss"
-        sheet.cell(row, len(SPM_COLUMNS)).data_type = "s"
-    sheet.freeze_panes = "A3"
-    sheet.auto_filter.ref = f"A2:{get_column_letter(len(SPM_COLUMNS))}{sheet.max_row}"
-    for index, width in enumerate([22, 14, 12, 18, 14, 24, 20, 22, 18, 19, 18, 18, 18, 36], start=1):
-        sheet.column_dimensions[get_column_letter(index)].width = width
+        values = [timestamp, timestamp.date(), timestamp.time(), point.get("distance"), point.get("cumulative_distance"), point.get("speed"),
+                  point.get("db_distance"), point.get("coasting_distance"), point.get("coasting_time"), point.get("db_duration"),
+                  point.get("ohe_voltage"), point.get("ohe_current"), point.get("run_energy"), point.get("halt_energy"),
+                  point.get("total_energy"), point.get("cumulative_energy"), point.get("power_factor"), point.get("events")]
+        cells = [WriteOnlyCell(sheet, value=value) for value in values]
+        cells[0].number_format = "dd/mm/yyyy hh:mm:ss"
+        cells[1].number_format = "dd/mm/yyyy"
+        cells[2].number_format = "hh:mm:ss"
+        cells[-1].data_type = "s"
+        sheet.append(cells)
+    sheet.auto_filter.ref = f"A2:{get_column_letter(len(SPM_COLUMNS))}{len(points) + 2}"
     output = BytesIO()
     workbook.save(output)
     return output.getvalue()
@@ -1191,16 +1272,17 @@ def spm_analysis_upload(
     filename = (spm_file.filename or "spm-report.txt").replace("\\", "/").split("/")[-1]
     try:
         suffix = Path(filename).suffix.lower()
-        if suffix not in {".txt", ".log", ".pdf"}:
-            raise ValueError("Upload an SPM .txt, .log or PDF report.")
+        if suffix not in {".txt", ".log", ".xls", ".pdf"}:
+            raise ValueError("Upload an SPM .txt, .log, LAXVEN .xls or PDF report.")
         content = spm_file.file.read(MAX_BYTES + 1)
         if len(content) > MAX_BYTES:
             raise ValueError(f"File exceeds the {MAX_UPLOAD_MB} MB limit.")
-        metadata, points = (
-            _parse_spm_pdf(content, filename, time_from, time_to, date_from, date_to)
-            if suffix == ".pdf"
-            else _parse_spm_text(content, time_from, time_to, date_from, date_to)
-        )
+        if suffix == ".pdf":
+            metadata, points = _parse_spm_pdf(content, filename, time_from, time_to, date_from, date_to)
+        elif suffix == ".xls":
+            metadata, points = _parse_spm_laxven_xls(content, filename, time_from, time_to, date_from, date_to)
+        else:
+            metadata, points = _parse_spm_text(content, time_from, time_to, date_from, date_to)
         metadata["time_from"] = time_from
         metadata["time_to"] = time_to
         metadata["filename"] = filename
@@ -1233,8 +1315,9 @@ async def spm_analysis_export(request: Request):
     if not rows or len(rows) > 100_000:
         raise HTTPException(400, "SPM export must contain between 1 and 100,000 data rows.")
     points = []
-    numeric_columns = ("distance", "speed", "coasting_distance", "coasting_time", "db_duration",
-                       "ohe_voltage", "ohe_current", "run_energy", "halt_energy", "total_energy")
+    numeric_columns = ("distance", "cumulative_distance", "speed", "db_distance", "coasting_distance",
+                       "coasting_time", "db_duration", "ohe_voltage", "ohe_current", "run_energy",
+                       "halt_energy", "total_energy", "cumulative_energy", "power_factor")
     for row in rows:
         if not isinstance(row, dict):
             continue

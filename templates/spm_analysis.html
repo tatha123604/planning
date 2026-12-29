@@ -2,16 +2,16 @@
 {% block title %}SPM Analysis{% endblock %}
 {% block content %}
 <header>
-  <div><h1>SPM Analysis</h1><p>Upload an SPM text report or short-term digital PDF to inspect speed against time and distance.</p></div>
+  <div><h1>SPM Analysis</h1><p>Upload Medha, LAXVEN or Autometers SPM reports to inspect speed against time and distance.</p></div>
   <div class="header-actions"><a class="ghost small" href="/rtis/analysis">RTIS Analysis</a><a class="ghost small" href="/logout">Logout</a></div>
 </header>
 {% if error %}<section class="card" role="alert"><p class="error-text">{{ error }}</p></section>{% endif %}
 
 <section class="card spm-upload-card">
-  <h2>Upload SPM text report</h2>
+  <h2>Upload SPM text or LAXVEN report</h2>
   <form method="post" action="/rtis/spm-analysis/upload" enctype="multipart/form-data" class="rtis-form">
-    <label class="file-field">SPM text file (.txt/.log)
-      <input type="file" name="spm_file" accept=".txt,.log" required />
+    <label class="file-field">SPM file (.txt/.log/.xls)
+      <input type="file" name="spm_file" accept=".txt,.log,.xls" required />
     </label>
     <label>From date<input type="date" name="date_from" value="{{ metadata.date_from or '' }}" /></label>
     <label>From time<input type="time" name="time_from" value="{{ metadata.time_from or '' }}" step="1" /></label>
@@ -19,7 +19,7 @@
     <label>To time<input type="time" name="time_to" value="{{ metadata.time_to or '' }}" step="1" /></label>
     <button type="submit">Upload and plot</button>
   </form>
-  <p class="hint">Choose both dates for a date range. Add times to narrow the start and end; without dates, both times filter each day.</p>
+  <p class="hint">Choose both dates for a date range. Add times to narrow the start and end; without dates, both times filter each day. LAXVEN .xls exports are supported.</p>
 </section>
 
 <section class="card spm-upload-card">
@@ -57,8 +57,8 @@
 </section>
 <section class="card">
   <div class="spm-table-heading"><h2>SPM Data</h2><span class="hint">Showing up to 250 of {{ points|length }} rows. Download Excel for the complete data.</span></div>
-  <div class="spm-data-scroll"><table class="spm-data-table"><thead><tr><th>Date</th><th>Time</th><th>Distance (m)</th><th>Speed (km/h)</th><th>Coasting distance (m)</th><th>Coasting time (sec)</th><th>DB duration (sec)</th><th>OHE voltage (kV)</th><th>OHE current (A)</th><th>Run energy (kWh)</th><th>Halt energy (kWh)</th><th>Total energy (kWh)</th><th>Events / remarks</th></tr></thead><tbody>
-  {% for point in points[:250] %}<tr><td>{{ point.date }}</td><td>{{ point.time[11:] }}</td><td>{{ point.distance if point.distance is not none else '' }}</td><td>{{ point.speed if point.speed is not none else '' }}</td><td>{{ point.coasting_distance if point.coasting_distance is not none else '' }}</td><td>{{ point.coasting_time if point.coasting_time is not none else '' }}</td><td>{{ point.db_duration if point.db_duration is not none else '' }}</td><td>{{ point.ohe_voltage if point.ohe_voltage is not none else '' }}</td><td>{{ point.ohe_current if point.ohe_current is not none else '' }}</td><td>{{ point.run_energy if point.run_energy is not none else '' }}</td><td>{{ point.halt_energy if point.halt_energy is not none else '' }}</td><td>{{ point.total_energy if point.total_energy is not none else '' }}</td><td>{{ point.events }}</td></tr>{% endfor %}
+  <div class="spm-data-scroll"><table class="spm-data-table"><thead><tr><th>Date</th><th>Time</th><th>Distance (m)</th><th>Cumulative distance (km)</th><th>Speed (km/h)</th><th>DB distance (km)</th><th>Coasting distance (m)</th><th>Coasting time (sec)</th><th>DB duration (sec)</th><th>OHE voltage (kV)</th><th>OHE current (A)</th><th>Run energy (kWh)</th><th>Halt energy (kWh)</th><th>Total energy (kWh)</th><th>Cumulative energy (kWh)</th><th>Power factor</th><th>Events / remarks</th></tr></thead><tbody>
+  {% for point in points[:250] %}<tr><td>{{ point.date }}</td><td>{{ point.time[11:] }}</td><td>{{ point.distance if point.distance is not none else '' }}</td><td>{{ point.cumulative_distance if point.cumulative_distance is not none else '' }}</td><td>{{ point.speed if point.speed is not none else '' }}</td><td>{{ point.db_distance if point.db_distance is not none else '' }}</td><td>{{ point.coasting_distance if point.coasting_distance is not none else '' }}</td><td>{{ point.coasting_time if point.coasting_time is not none else '' }}</td><td>{{ point.db_duration if point.db_duration is not none else '' }}</td><td>{{ point.ohe_voltage if point.ohe_voltage is not none else '' }}</td><td>{{ point.ohe_current if point.ohe_current is not none else '' }}</td><td>{{ point.run_energy if point.run_energy is not none else '' }}</td><td>{{ point.halt_energy if point.halt_energy is not none else '' }}</td><td>{{ point.total_energy if point.total_energy is not none else '' }}</td><td>{{ point.cumulative_energy if point.cumulative_energy is not none else '' }}</td><td>{{ point.power_factor if point.power_factor is not none else '' }}</td><td>{{ point.events }}</td></tr>{% endfor %}
   </tbody></table></div>
 </section>
 {% endif %}
@@ -120,7 +120,7 @@
     const dpr = window.devicePixelRatio || 1, cssW = Math.max(960, wrap.clientWidth - 2) * zoom, cssH = 470;
     canvas.style.width = cssW + 'px'; canvas.style.height = cssH + 'px'; canvas.width = cssW*dpr; canvas.height = cssH*dpr; ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,cssW,cssH);
     const left=70,right=24,top=28,bottom=84,pw=cssW-left-right,ph=cssH-top-bottom;
-    const maxSpeed=Math.max(100, Math.ceil(Math.max(...points.map(p=>Number(p.speed)||0))/10)*10);
+    const maxSpeed=Math.max(100, Math.ceil(points.reduce((max,p)=>Math.max(max,Number(p.speed)||0),0)/10)*10);
     yAxis.innerHTML='';for(let s=maxSpeed;s>=0;s-=10){const tick=document.createElement('span');tick.textContent=String(s);yAxis.appendChild(tick);}
     const x=i=>left+(i/Math.max(1,points.length-1))*pw, y=p=>top+ph-(Math.max(0,Number(p.speed)||0)/maxSpeed)*ph;
     ctx.font='12px sans-serif'; ctx.textAlign='right'; ctx.textBaseline='middle';
