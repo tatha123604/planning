@@ -335,10 +335,12 @@ def _parse_spm_pdf(content: bytes, filename: str, time_from: str = "", time_to: 
     metadata: dict[str, str] = {}
     points: list[dict[str, object]] = []
     event_rows: dict[str, list[str]] = {}
+    laxven_style = False
     row_pattern = re.compile(r"^(\d{2}/\d{2}/\d{4})\s+(\d{2}:\d{2}:\d{2})\s+(.+)$")
     for page_index, page in enumerate(reader.pages):
         page_text = page.extract_text() or ""
         if page_index == 0:
+            laxven_style = "SPEED CUM ENERGY MONITORING SYSTEM" in page_text.upper()
             identifiers = re.findall(r"\b\d{6,}\b", page_text)
             if len(identifiers) > 1:
                 metadata["equipment_no"], metadata["loco_no"] = identifiers[:2]
@@ -352,6 +354,38 @@ def _parse_spm_pdf(content: bytes, filename: str, time_from: str = "", time_to: 
             date_value, time_value, remainder = match.groups()
             timestamp = datetime.strptime(f"{date_value} {time_value}", "%d/%m/%Y %H:%M:%S")
             key = timestamp.strftime("%d-%m-%Y %H:%M:%S")
+            if laxven_style:
+                # This Autometers layout starts each reading with speed and
+                # distance, followed by RUN/HALT and energy readings.
+                tokens = remainder.split()
+                if re.search(r"\b(?:DB|COASTING|ON|OFF)\b", remainder, re.IGNORECASE) and not re.match(r"^[+-]?(?:\d+\.?\d*|\.\d+)", remainder):
+                    event_rows.setdefault(key, []).append(remainder.strip())
+                    continue
+                if len(tokens) < 3:
+                    continue
+                try:
+                    speed, distance = float(tokens[0]), float(tokens[1])
+                except ValueError:
+                    continue
+                numeric_values = []
+                for token in tokens[2:]:
+                    numeric_values.extend(float(value) for value in re.findall(r"[-+]?(?:\d+\.\d+|\d+|\.\d+)", token))
+                state = next((token for token in tokens[2:] if token.upper() in {"RUN", "HALT"}), "")
+                # Remaining readings follow DB duration, OHE voltage/current,
+                # then consumed run/halt/total energy in the printed layout.
+                readings = numeric_values
+                points.append({
+                    "time": key, "date": timestamp.strftime("%d/%m/%Y"),
+                    "speed": speed, "distance": distance, "cumulative_distance": None,
+                    "coasting_distance": None, "coasting_time": None,
+                    "db_duration": readings[0] if readings else None,
+                    "ohe_voltage": None, "ohe_current": None,
+                    "run_energy": readings[1] if len(readings) > 1 else None,
+                    "halt_energy": readings[2] if len(readings) > 2 else None,
+                    "total_energy": readings[3] if len(readings) > 3 else None,
+                    "events": state, "stop": speed == 0,
+                })
+                continue
             if re.search(r"\b(?:DB|COASTING|ON|OFF)\b", remainder, re.IGNORECASE):
                 event_rows.setdefault(key, []).append(remainder.strip())
                 continue
