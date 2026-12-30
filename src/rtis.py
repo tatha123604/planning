@@ -367,10 +367,17 @@ def _parse_spm_pdf(content: bytes, filename: str, time_from: str = "", time_to: 
                     speed, distance = float(tokens[0]), float(tokens[1])
                 except ValueError:
                     continue
+                state = next((token.upper() for token in tokens[2:] if token.upper() in {"RUN", "STOP", "HALT"}), "")
+                if state == "STOP":
+                    speed = 0.0
                 numeric_values = []
                 for token in tokens[2:]:
                     numeric_values.extend(float(value) for value in re.findall(r"[-+]?(?:\d+\.\d+|\d+|\.\d+)", token))
-                state = next((token for token in tokens[2:] if token.upper() in {"RUN", "HALT"}), "")
+                # The final numeric cell in this PDF layout is instant
+                # Distance (Meters); the value immediately after speed is a
+                # different recorder field and can stay nonzero during STOP.
+                if numeric_values:
+                    distance = numeric_values[-1]
                 # Remaining readings follow DB duration, OHE voltage/current,
                 # then consumed run/halt/total energy in the printed layout.
                 readings = numeric_values
