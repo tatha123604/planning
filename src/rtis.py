@@ -358,7 +358,7 @@ def _parse_spm_pdf(content: bytes, filename: str, time_from: str = "", time_to: 
                 # This Autometers layout starts each reading with speed and
                 # distance, followed by RUN/HALT and energy readings.
                 tokens = remainder.split()
-                if re.search(r"\b(?:DB|COASTING|ON|OFF)\b", remainder, re.IGNORECASE) and not re.match(r"^[+-]?(?:\d+\.?\d*|\.\d+)", remainder):
+                if re.search(r"\b(?:DB|COASTING|ON|OFF|START)\b", remainder, re.IGNORECASE) and not re.match(r"^[+-]?(?:\d+\.?\d*|\.\d+)", remainder):
                     event_rows.setdefault(key, []).append(remainder.strip())
                     continue
                 if len(tokens) < 3:
