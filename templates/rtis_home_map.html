@@ -6,12 +6,16 @@
   {% if notice %}<p class="notice">{{ notice }}</p>{% endif %}
   {% if home_models %}<form method="get" action="/rtis/home-model/map" class="home-model-map-picker"><label>Home signal model<select id="home-map-model-select" name="home_model_id" onchange="this.form.submit()">{% for model in home_models %}<option value="{{ model.id }}" {{ 'selected' if home_model_id == model.id else '' }}>{{ model.filename }} — {{ model.signal_count }} signals</option>{% endfor %}</select></label></form><form id="home-map-model-delete-form" method="post" action="/rtis/home-model/{{ home_model_id }}/delete" class="home-model-delete-form"><button class="danger small" type="submit">Delete selected model</button></form><script>document.getElementById('home-map-model-delete-form')?.addEventListener('submit',event=>{const id=document.getElementById('home-map-model-select')?.value;if(!id){event.preventDefault();return;}event.currentTarget.action='/rtis/home-model/'+encodeURIComponent(id)+'/delete';if(!confirm('Delete the selected FSD home signal model?'))event.preventDefault();});</script>{% endif %}
   <div class="home-map-search" role="search">
-    <input id="home-map-station" list="home-map-stations" type="search" placeholder="Station code" aria-label="Station code" autocomplete="off">
-    <datalist id="home-map-stations"></datalist>
-    <button id="home-map-search-button" class="primary small" type="button">Search</button>
-    <fieldset class="home-map-direction-filter"><legend>Show signals</legend><label><input id="home-map-show-up" type="checkbox" checked> UP</label><label><input id="home-map-show-down" type="checkbox" checked> DN (DOWN)</label></fieldset>
-    <button id="home-map-fullscreen-button" class="ghost small" type="button">Full screen</button>
-    <a id="home-map-download" class="ghost small" href="/rtis/home-model.xlsx?home_model_id={{ home_model_id }}&amp;mapped_only=1">Download full updated model</a>
+    <div class="home-map-search-field">
+      <input id="home-map-station" list="home-map-stations" type="search" placeholder="Station code" aria-label="Station code" autocomplete="off">
+      <datalist id="home-map-stations"></datalist>
+      <button id="home-map-search-button" class="primary small" type="button">Search</button>
+    </div>
+    <fieldset class="home-map-direction-filter"><legend>Signal direction</legend><label><input id="home-map-show-up" type="checkbox" checked> UP</label><label><input id="home-map-show-down" type="checkbox" checked> DN</label></fieldset>
+    <div class="home-map-actions">
+      <button id="home-map-fullscreen-button" class="ghost small" type="button">Full screen</button>
+      <a id="home-map-download" class="ghost small" href="/rtis/home-model.xlsx?home_model_id={{ home_model_id }}&amp;mapped_only=1">Download model</a>
+    </div>
   </div>
   <div id="fsd-home-map" style="height:82vh;min-height:620px;border-radius:12px"></div>
 </section>
@@ -130,15 +134,14 @@ if(Number.isFinite(focusLat)&&Number.isFinite(focusLon)){
 .home-model-map-picker{position:absolute;z-index:1000;left:14px;top:14px;padding:8px;background:rgba(15,23,42,.94);border:1px solid #334155;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.28)}
 .home-model-delete-form{position:absolute;z-index:1000;left:14px;top:104px}
 .home-model-map-picker label{display:flex;flex-direction:column;gap:5px;color:#f8fafc;font-weight:700}.home-model-map-picker select{min-width:280px;padding:7px;border-radius:7px}
-.home-map-search{position:absolute;z-index:1000;right:14px;top:14px;display:flex;gap:8px;padding:8px;background:rgba(15,23,42,.94);border:1px solid #334155;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.28)}
-.home-map-search input{width:180px;padding:8px 10px;border:1px solid #64748b;border-radius:7px;background:#0f172a;color:#f8fafc}.home-map-direction-filter{display:flex;align-items:center;gap:9px;margin:0;padding:4px 8px;border:1px solid #334155;border-radius:8px;color:#f8fafc}.home-map-direction-filter legend{padding:0 3px;color:#94a3b8;font-size:.75rem}.home-map-direction-filter label{display:flex;align-items:center;gap:4px;white-space:nowrap;cursor:pointer}.home-map-direction-filter input{width:auto;padding:0;accent-color:#38bdf8}
-.home-map-search input::placeholder{color:#94a3b8}
+.home-map-search{position:absolute;z-index:1000;right:14px;top:14px;display:flex;align-items:center;gap:10px;max-width:calc(100% - 28px);padding:10px;background:rgba(15,23,42,.97);border:1px solid rgba(148,163,184,.3);border-radius:14px;box-shadow:0 12px 30px rgba(0,0,0,.35);backdrop-filter:blur(12px)}
+.home-map-search-field,.home-map-actions{display:flex;align-items:center;gap:8px}.home-map-search-field input{width:150px;min-height:40px;box-sizing:border-box;padding:8px 12px;border:1px solid #475569;border-radius:9px;background:#0b1220;color:#f8fafc}.home-map-search-field button,.home-map-actions button,.home-map-actions a{min-height:40px;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;padding:8px 13px;border-radius:9px;white-space:nowrap}.home-map-direction-filter{display:flex;align-items:center;gap:6px;margin:0;padding:3px 5px;border:0;border-radius:11px;background:rgba(30,41,59,.8);color:#f8fafc}.home-map-direction-filter legend{padding:0 5px;color:#94a3b8;font-size:.72rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase}.home-map-direction-filter label{display:flex;align-items:center;gap:6px;min-height:34px;padding:5px 10px;border:1px solid transparent;border-radius:8px;background:rgba(15,23,42,.75);color:#cbd5e1;font-size:.86rem;font-weight:700;white-space:nowrap;cursor:pointer;transition:background .15s,border-color .15s,color .15s}.home-map-direction-filter label:has(input:checked){border-color:rgba(45,212,191,.55);background:rgba(13,148,136,.22);color:#ccfbf1}.home-map-direction-filter input{width:15px;height:15px;margin:0;accent-color:#2dd4bf}.home-map-search input::placeholder{color:#94a3b8}
 .halt-signal-icon{background:transparent;border:0}.halt-signal-icon span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#2563eb;color:#fff;border:2px solid #fff;font:bold 18px/1 sans-serif;box-shadow:0 0 0 2px #1e3a8a}.rail-signal-icon{background:transparent;border:0;transition:transform .2s}
 .rail-signal-icon span{display:block;width:14px;height:35px;margin:0 auto;background:#111827;border:2px solid #000;border-radius:8px 8px 2px 2px;box-shadow:0 0 0 2px #f8fafc}
 .rail-signal-icon .lamp{display:block;width:8px;height:8px;margin:3px auto;border-radius:50%;border:1px solid rgba(255,255,255,.45);background:#111827}
 .rail-signal-icon .lamp.red{background:#991b1b}.rail-signal-icon .lamp.yellow{background:#a16207}.rail-signal-icon .lamp.green{background:#166534}
 .rail-signal-icon.signal-highlight{z-index:1000;transform:scale(1.22)}
 .rail-signal-icon.signal-highlight span{box-shadow:0 0 0 2px #f8fafc,0 0 12px 4px rgba(250,204,21,.9)}
-@media(max-width:900px){.map-signal-editor .rtis-form{grid-template-columns:repeat(2,minmax(140px,1fr))}}@media(max-width:640px){.home-map-search{left:10px;right:10px;top:10px;flex-wrap:wrap}.home-map-search input{flex:1;width:auto}.home-map-search button{padding-left:7px;padding-right:7px}.home-map-direction-filter{order:3;width:100%;justify-content:center}.map-signal-editor .rtis-form{grid-template-columns:1fr}}
+@media(max-width:900px){.map-signal-editor .rtis-form{grid-template-columns:repeat(2,minmax(140px,1fr))}}@media(max-width:900px){.home-map-search{left:12px;right:12px;justify-content:space-between;flex-wrap:wrap}.home-map-search-field{flex:1 1 220px}.home-map-search-field input{flex:1;width:auto;min-width:100px}.home-map-direction-filter{order:3;flex:1 1 auto;justify-content:center}.home-map-actions{margin-left:auto}}@media(max-width:640px){.home-map-search{left:10px;right:10px;top:10px;gap:8px;padding:8px}.home-map-search-field{flex:1 1 100%}.home-map-search-field button{padding-left:12px;padding-right:12px}.home-map-direction-filter{order:2;flex:1 1 100%;justify-content:center}.home-map-actions{order:3;flex:1 1 100%;margin:0}.home-map-actions button,.home-map-actions a{flex:1;padding-left:8px;padding-right:8px;font-size:.8rem}.map-signal-editor .rtis-form{grid-template-columns:1fr}}
 </style>
 {% endblock %}
