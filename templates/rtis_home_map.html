@@ -9,6 +9,7 @@
     <input id="home-map-station" list="home-map-stations" type="search" placeholder="Station code" aria-label="Station code" autocomplete="off">
     <datalist id="home-map-stations"></datalist>
     <button id="home-map-search-button" class="primary small" type="button">Search</button>
+    <fieldset class="home-map-direction-filter"><legend>Show signals</legend><label><input id="home-map-show-up" type="checkbox" checked> UP</label><label><input id="home-map-show-down" type="checkbox" checked> DN (DOWN)</label></fieldset>
     <button id="home-map-fullscreen-button" class="ghost small" type="button">Full screen</button>
     <a id="home-map-download" class="ghost small" href="/rtis/home-model.xlsx?home_model_id={{ home_model_id }}&amp;mapped_only=1">Download full updated model</a>
   </div>
@@ -59,25 +60,38 @@ stationCodes.forEach(code=>{const option=document.createElement('option');option
 function parseCoordinate(value,maximum,label){const raw=Number(String(value||'').trim());if(!Number.isFinite(raw))throw new Error(`${label} must be a number.`);const absolute=Math.abs(raw);if(absolute<=maximum)return raw;const degrees=Math.floor(absolute/100),minutes=absolute-degrees*100;if(degrees>maximum||minutes>=60)throw new Error(`${label} must be decimal degrees or DDMM.mmm.`);return Math.sign(raw||1)*(degrees+minutes/60);}
 function railwayCoordinate(value){const sign=value<0?'-':'';const absolute=Math.abs(value),degrees=Math.floor(absolute),minutes=((absolute-degrees)*60).toFixed(3);return `${sign}${degrees}${minutes.padStart(6,'0')}`;}
 document.getElementById('coordinate-converter-button').addEventListener('click',()=>{try{const latitude=parseCoordinate(document.getElementById('coordinate-converter-latitude').value,90,'Latitude'),longitude=parseCoordinate(document.getElementById('coordinate-converter-longitude').value,180,'Longitude');converterResult.textContent=`Decimal: ${latitude.toFixed(6)}, ${longitude.toFixed(6)} | DDMM.mmm: ${railwayCoordinate(latitude)}, ${railwayCoordinate(longitude)}`;converterResult.classList.remove('converter-error');}catch(error){converterResult.textContent=error.message;converterResult.classList.add('converter-error');}});
-function clearHighlights(){markers.forEach(marker=>marker.getElement().classList.remove('signal-highlight'));}
-function fitAll(){if(bounds.length)map.fitBounds(L.latLngBounds(bounds).pad(.06));else map.setView([22.57,88.36],10);}
+function clearHighlights(){markers.forEach(marker=>{const element=marker.getElement();if(element)element.classList.remove('signal-highlight');});}
+function fitAll(){const visible=markers.filter(marker=>map.hasLayer(marker)).map(marker=>marker.getLatLng());if(visible.length)map.fitBounds(L.latLngBounds(visible).pad(.06));else if(!markers.length)map.setView([22.57,88.36],10);}
 signals.forEach(signal=>{
   const mainLine=String(signal.line||'').toUpperCase().includes('MAIN');
   const signalType=String(signal.type||signal.label||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
   const signalIcon=signalType.includes('LXING')?levelCrossingIcon:signalType.includes('PSR')?psrIcon:(signalType.includes('HALT')||signalType==='H')?haltIcon:icon;
   const marker=L.marker([signal.lat,signal.lon],{icon:signalIcon,zIndexOffset:mainLine?1000:0}).addTo(map);
   marker.station=String(signal.station||'').trim().toUpperCase();
+  marker.direction=String(signal.direction||'').trim().toUpperCase().startsWith('UP')?'UP':'DOWN';
   const latitude=Number(signal.lat).toFixed(6),longitude=Number(signal.lon).toFixed(6);
   const details=`<strong>${signal.station||'—'}</strong><br>${signal.direction} · ${signal.type||'—'}<br>Line: ${signal.line||'—'}<br>Latitude: ${latitude}<br>Longitude: ${longitude}<br><button type="button" class="map-edit-signal" data-signal-index="${signals.indexOf(signal)}">Edit signal</button>`;
   marker.bindTooltip(details,{sticky:true});
   marker.bindPopup(details);
   markers.push(marker); bounds.push([signal.lat,signal.lon]);
 });
+const showUpSignals=document.getElementById('home-map-show-up');
+const showDownSignals=document.getElementById('home-map-show-down');
+function applyDirectionFilter(){
+  markers.forEach(marker=>{
+    const visible=marker.direction==='UP'?showUpSignals.checked:showDownSignals.checked;
+    if(visible&&!map.hasLayer(marker))marker.addTo(map);
+    else if(!visible&&map.hasLayer(marker))map.removeLayer(marker);
+  });
+  if(stationInput.value.trim())searchStation();else fitAll();
+}
+showUpSignals.addEventListener('change',applyDirectionFilter);
+showDownSignals.addEventListener('change',applyDirectionFilter);
 function searchStation(){
   const code=stationInput.value.trim().toUpperCase();
   stationInput.setCustomValidity('');
   if(!code){clearHighlights();fitAll();return;}
-  const matches=markers.filter(marker=>marker.station===code);
+  const matches=markers.filter(marker=>marker.station===code&&map.hasLayer(marker));
   if(!matches.length){clearHighlights();stationInput.setCustomValidity('Station code not found in FSD model');stationInput.reportValidity();return;}
   clearHighlights();
   matches.forEach(marker=>marker.getElement().classList.add('signal-highlight'));
@@ -117,7 +131,7 @@ if(Number.isFinite(focusLat)&&Number.isFinite(focusLon)){
 .home-model-delete-form{position:absolute;z-index:1000;left:14px;top:104px}
 .home-model-map-picker label{display:flex;flex-direction:column;gap:5px;color:#f8fafc;font-weight:700}.home-model-map-picker select{min-width:280px;padding:7px;border-radius:7px}
 .home-map-search{position:absolute;z-index:1000;right:14px;top:14px;display:flex;gap:8px;padding:8px;background:rgba(15,23,42,.94);border:1px solid #334155;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.28)}
-.home-map-search input{width:180px;padding:8px 10px;border:1px solid #64748b;border-radius:7px;background:#0f172a;color:#f8fafc}
+.home-map-search input{width:180px;padding:8px 10px;border:1px solid #64748b;border-radius:7px;background:#0f172a;color:#f8fafc}.home-map-direction-filter{display:flex;align-items:center;gap:9px;margin:0;padding:4px 8px;border:1px solid #334155;border-radius:8px;color:#f8fafc}.home-map-direction-filter legend{padding:0 3px;color:#94a3b8;font-size:.75rem}.home-map-direction-filter label{display:flex;align-items:center;gap:4px;white-space:nowrap;cursor:pointer}.home-map-direction-filter input{width:auto;padding:0;accent-color:#38bdf8}
 .home-map-search input::placeholder{color:#94a3b8}
 .halt-signal-icon{background:transparent;border:0}.halt-signal-icon span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#2563eb;color:#fff;border:2px solid #fff;font:bold 18px/1 sans-serif;box-shadow:0 0 0 2px #1e3a8a}.rail-signal-icon{background:transparent;border:0;transition:transform .2s}
 .rail-signal-icon span{display:block;width:14px;height:35px;margin:0 auto;background:#111827;border:2px solid #000;border-radius:8px 8px 2px 2px;box-shadow:0 0 0 2px #f8fafc}
@@ -125,6 +139,6 @@ if(Number.isFinite(focusLat)&&Number.isFinite(focusLon)){
 .rail-signal-icon .lamp.red{background:#991b1b}.rail-signal-icon .lamp.yellow{background:#a16207}.rail-signal-icon .lamp.green{background:#166534}
 .rail-signal-icon.signal-highlight{z-index:1000;transform:scale(1.22)}
 .rail-signal-icon.signal-highlight span{box-shadow:0 0 0 2px #f8fafc,0 0 12px 4px rgba(250,204,21,.9)}
-@media(max-width:900px){.map-signal-editor .rtis-form{grid-template-columns:repeat(2,minmax(140px,1fr))}}@media(max-width:640px){.home-map-search{left:10px;right:10px;top:10px}.home-map-search input{flex:1;width:auto}.home-map-search button{padding-left:7px;padding-right:7px}.map-signal-editor .rtis-form{grid-template-columns:1fr}}
+@media(max-width:900px){.map-signal-editor .rtis-form{grid-template-columns:repeat(2,minmax(140px,1fr))}}@media(max-width:640px){.home-map-search{left:10px;right:10px;top:10px;flex-wrap:wrap}.home-map-search input{flex:1;width:auto}.home-map-search button{padding-left:7px;padding-right:7px}.home-map-direction-filter{order:3;width:100%;justify-content:center}.map-signal-editor .rtis-form{grid-template-columns:1fr}}
 </style>
 {% endblock %}
